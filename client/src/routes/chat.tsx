@@ -13,11 +13,16 @@ function RouteComponent() {
   const [messages, setMessage] = React.useState<ChatMessage[]>([])
   const [input, setInput] = React.useState('')
   const [username, setUsername] = React.useState('')
-  const [isConnected, setIsConnected] = React.useState(false)
   const [hasJoined, setHasJoined] = React.useState(false)
   const [onlineUsers, setOnlineUsers] = React.useState<string[]>([])
+  const [connectionStatus, setConnectionStatus] = React.useState<
+    'connecting' | 'connected' | 'disconnected' | 'reconnecting'
+  >('connecting')
 
   const ws = React.useRef<WebSocket | null>(null)
+  const reconnectionAttempt = React.useRef(0)
+  const shouldReconnect = React.useRef(true)
+  const usernameRef = React.useRef(username)
   const messagesEndRef = React.useRef<HTMLDivElement>(null)
 
   // Auto scroll to bottom
@@ -25,40 +30,84 @@ function RouteComponent() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
 
-  // Connect to WebSocket
-  React.useEffect(() => {
-    const socket = new WebSocket('ws://192.168.0.189:3001/ws')
+  const connect = () => {
+    if (ws.current) {
+      ws.current.close()
+    }
+
+    const wsProtocol = window.location.protocol === 'https' ? 'wss:' : 'ws:'
+    const wsHost = window.location.hostname
+    const socket = new WebSocket(`${wsProtocol}//${wsHost}:3001/ws`)
+
+    setConnectionStatus(
+      reconnectionAttempt.current > 0 ? 'reconnecting' : 'connecting',
+    )
 
     socket.onopen = () => {
-      console.log('Connect to WebSocket')
-      setIsConnected(true)
+      console.log('WebScoket connected')
+      setConnectionStatus('connected')
+      reconnectionAttempt.current = 0
+
+      // If user already joined before, re-join automatically
+      if (usernameRef.current) {
+        socket.send(
+          JSON.stringify({
+            type: 'join',
+            username: usernameRef.current,
+          }),
+        )
+      }
     }
 
     socket.onmessage = (event) => {
       try {
         const msg = JSON.parse(event.data)
+
         if (msg.type === 'online_users') {
           setOnlineUsers(msg.users)
           return
         }
         setMessage((prev) => [...prev, msg])
-      } catch (error) {
-        console.error('Failed to parse message', error)
+      } catch (e) {
+        console.log('Failed to parse message', e)
       }
     }
 
     socket.onclose = () => {
-      console.log('Disconnected')
-      setIsConnected(false)
+      console.log('WebSocket closed')
+      setConnectionStatus('disconnected')
+      ws.current = null
+
+      if (!shouldReconnect.current) return
+
+      // Exponential backoff: 1s,2s,4s,8s.... max 30s
+      const delay = Math.min(1000 * 2 ** reconnectionAttempt.current, 30000)
+      reconnectionAttempt.current += 1
+
+      console.log(
+        `Reconnecting in ${delay}ms... (attempt ${reconnectionAttempt.current})`,
+      )
+
+      setTimeout(() => {
+        if (shouldReconnect.current) {
+          connect()
+        }
+      }, delay)
     }
     socket.onerror = (err) => {
       console.error('WebSocket error', err)
     }
 
     ws.current = socket
+  }
+  // Connect to WebSocket
+  React.useEffect(() => {
+    shouldReconnect.current = true
+    connect()
 
     return () => {
-      socket.close()
+      shouldReconnect.current = false
+      ws.current?.close()
     }
   }, [])
 
@@ -144,19 +193,33 @@ function RouteComponent() {
             <p className="text-xs text-slate-400">
               Logged in as <span className="font-bold"> {username}</span>
             </p>
-            <span
-              className={`inline-flex items-center gap-1.5 text-xs font-medium py-1 rounded-full ${
-                isConnected
-                  ? 'bg-emerald-500/10 text-emerald-400'
-                  : 'bg-red-500/10 text-red-400'
-              }`}
-            >
+            <div className="flex items-center gap-2">
               <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  isConnected ? 'bg-emerald-400' : 'bg-red-400'
+                className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full ${
+                  connectionStatus === 'connected'
+                    ? 'bg-emerald-500/10 text-emerald-400'
+                    : connectionStatus === 'reconnecting' ||
+                        connectionStatus === 'connecting'
+                      ? 'bg-amber-500/10 text-amber-400'
+                      : 'bg-red-500/10 text-red-400'
                 }`}
-              />
-            </span>
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    connectionStatus === 'connected'
+                      ? 'bg-emerald-400'
+                      : connectionStatus === 'reconnecting' ||
+                          connectionStatus === 'connecting'
+                        ? 'bg-amber-400 animate-pulse'
+                        : 'bg-red-400'
+                  }`}
+                />
+                {connectionStatus === 'connected' && 'Connected'}
+                {connectionStatus === 'connecting' && 'Connecting...'}
+                {connectionStatus === 'reconnecting' && 'Reconnecting...'}
+                {connectionStatus === 'disconnected' && 'Disconnected'}
+              </span>
+            </div>
           </div>
         </div>
       </header>
@@ -237,7 +300,7 @@ function RouteComponent() {
             />
             <button
               onClick={sendMessage}
-              disabled={!input.trim() || !isConnected}
+              disabled={!input.trim() || connectionStatus !== 'connected'}
               className="px-5 py-3 bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-700 disabled:text-slate-500 text-slate-900 font-semibold rounded-xl transition-all duration-200"
             >
               Send

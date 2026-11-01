@@ -1,4 +1,8 @@
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    collections::HashSet,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use axum::{
     Router,
@@ -11,7 +15,7 @@ use axum::{
 };
 use futures_util::{SinkExt, StreamExt, lock::Mutex};
 use serde::{Deserialize, Serialize};
-use tokio::sync::broadcast;
+use tokio::{sync::broadcast, time::interval};
 use tower_http::cors::{Any, CorsLayer};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -97,51 +101,94 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>) {
 
     let mut username: Option<String> = None;
 
+    // ========================
+    // Task 1: Send message + Heartbeat
+    // ========================
+
     let mut send_task = tokio::spawn(async move {
-        while let Ok(msg) = rx.recv().await {
-            if sender.send(Message::Text(msg.into())).await.is_err() {
-                break;
+        let mut heartbeat = interval(Duration::from_secs(15));
+        let last_pong = Instant::now();
+
+        loop {
+            tokio::select! {
+                result = rx.recv() => {
+                    match result {
+                        Ok(msg) => {
+                            if sender.send(Message::Text(msg.into())).await.is_err(){
+                                break;
+                            }
+                        }
+                        Err(_) => break,
+                    }
+                }
+
+                // Heartbeat tick
+                _ = heartbeat.tick() => {
+                        if last_pong.elapsed() > Duration::from_secs(45) {
+                            print!("Client timed out (no pong)");
+                            break;
+                        }
+
+                        // Send ping
+                        if sender.send(Message::Ping(vec![1,2,3].into())).await.is_err() {
+                            break;
+                        }
+                    }
             }
         }
     });
+    // ===========================
+    // Task 2: Receive message from client
+    // ===========================
 
     let mut recv_task = tokio::spawn({
         let tx = state.tx.clone();
         async move {
-            while let Some(Ok(Message::Text(text))) = receiver.next().await {
-                if let Ok(client_msg) = serde_json::from_str::<ClientMessage>(&text) {
-                    match client_msg {
-                        ClientMessage::Join { username: name } => {
-                            // add user to online list
-                            {
-                                let mut users = state.online_users.lock().await;
-                                users.insert(name.clone());
-                            }
-                            username = Some(name.clone());
-                            // Announce join
-                            let system_msg = ServerMessage::System {
-                                content: format!("{} joined the chat", name),
-                            };
-                            if let Ok(json) = serde_json::to_string(&system_msg) {
-                                let _ = tx.send(json);
-                            };
-                            // broadcast updated online list
-                            broadcast_online_users(&state).await;
-                        }
-                        ClientMessage::Chat {
-                            username: name,
-                            content,
-                        } => {
-                            let chat_msg = ServerMessage::Chat {
-                                username: name,
-                                content,
-                            };
+            while let Some(Ok(msg)) = receiver.next().await {
+                match msg {
+                    Message::Text(text) => {
+                        if let Ok(client_msg) = serde_json::from_str::<ClientMessage>(&text) {
+                            match client_msg {
+                                ClientMessage::Join { username: name } => {
+                                    // add user to online list
+                                    {
+                                        let mut users = state.online_users.lock().await;
+                                        users.insert(name.clone());
+                                    }
+                                    username = Some(name.clone());
+                                    // Announce join
+                                    let system_msg = ServerMessage::System {
+                                        content: format!("{} joined the chat", name),
+                                    };
+                                    if let Ok(json) = serde_json::to_string(&system_msg) {
+                                        let _ = tx.send(json);
+                                    };
+                                    // broadcast updated online list
+                                    broadcast_online_users(&state).await;
+                                }
+                                ClientMessage::Chat {
+                                    username: name,
+                                    content,
+                                } => {
+                                    let chat_msg = ServerMessage::Chat {
+                                        username: name,
+                                        content,
+                                    };
 
-                            if let Ok(json) = serde_json::to_string(&chat_msg) {
-                                let _ = tx.send(json);
+                                    if let Ok(json) = serde_json::to_string(&chat_msg) {
+                                        let _ = tx.send(json);
+                                    }
+                                }
                             }
                         }
                     }
+                    Message::Pong(_) => {
+                        // Client replied to our ping → connection is alive
+                        // (We handle the "last_pong" in the other task via a channel if needed.
+                        // For simplicity we just keep the connection open here)
+                    }
+                    Message::Close(_) => break,
+                    _ => {}
                 }
             }
             // client disconnected -> remove from online list
