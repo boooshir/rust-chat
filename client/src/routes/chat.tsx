@@ -1,0 +1,258 @@
+import { createFileRoute, Link } from '@tanstack/react-router'
+import React from 'react'
+
+export const Route = createFileRoute('/chat')({
+  component: RouteComponent,
+})
+
+type ChatMessage =
+  | { type: 'chat'; username: string; content: string }
+  | { type: 'system'; content: string }
+
+function RouteComponent() {
+  const [messages, setMessage] = React.useState<ChatMessage[]>([])
+  const [input, setInput] = React.useState('')
+  const [username, setUsername] = React.useState('')
+  const [isConnected, setIsConnected] = React.useState(false)
+  const [hasJoined, setHasJoined] = React.useState(false)
+  const [onlineUsers, setOnlineUsers] = React.useState<string[]>([])
+
+  const ws = React.useRef<WebSocket | null>(null)
+  const messagesEndRef = React.useRef<HTMLDivElement>(null)
+
+  // Auto scroll to bottom
+  React.useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages])
+
+  // Connect to WebSocket
+  React.useEffect(() => {
+    const socket = new WebSocket('ws://192.168.0.189:3001/ws')
+
+    socket.onopen = () => {
+      console.log('Connect to WebSocket')
+      setIsConnected(true)
+    }
+
+    socket.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(event.data)
+        if (msg.type === 'online_users') {
+          setOnlineUsers(msg.users)
+          return
+        }
+        setMessage((prev) => [...prev, msg])
+      } catch (error) {
+        console.error('Failed to parse message', error)
+      }
+    }
+
+    socket.onclose = () => {
+      console.log('Disconnected')
+      setIsConnected(false)
+    }
+    socket.onerror = (err) => {
+      console.error('WebSocket error', err)
+    }
+
+    ws.current = socket
+
+    return () => {
+      socket.close()
+    }
+  }, [])
+
+  const joinChat = () => {
+    if (!username.trim() || !ws.current) return
+    setHasJoined(true)
+    const joinMsg = {
+      type: 'join',
+      username: username.trim(),
+    }
+
+    ws.current.send(JSON.stringify(joinMsg))
+  }
+
+  const sendMessage = () => {
+    if (
+      !input.trim() ||
+      !ws.current ||
+      ws.current.readyState !== WebSocket.OPEN
+    )
+      return
+
+    const message: ChatMessage = {
+      type: 'chat',
+      username,
+      content: input.trim(),
+    }
+
+    // send as JSON string
+    ws.current.send(JSON.stringify(message))
+    setInput('')
+  }
+
+  if (!hasJoined) {
+    return (
+      <div className="min-h-screen bg-linear-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center p-6">
+        <div className="w-full max-w-sm space-y-6">
+          <div className="text-center space-y-2">
+            <h2 className="text-2xl font-bold text-white">Join the Chat</h2>
+            <p className="text-slate-400 text-sm">
+              Choose a username to continue
+            </p>
+          </div>
+
+          <div className="space-y-4">
+            <input
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="Your name..."
+              className="w-full px-4 py-3 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 transition"
+              onKeyDown={(e) => e.key === 'Enter' && joinChat()}
+              autoFocus
+            />
+
+            <button
+              onClick={joinChat}
+              disabled={!username.trim()}
+              className="w-full py-3 bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-700 disabled:text-slate-500 text-slate-900 font-semibold rounded-xl transition-all duration-200"
+            >
+              Join Chat
+            </button>
+          </div>
+
+          <div className="text-center">
+            <Link
+              to="/"
+              className="text-sm text-slate-400 hover:text-white transition"
+            >
+              ← Back to Home
+            </Link>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-900 flex flex-col">
+      <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur-sm sticky top-0 z-10 ">
+        <div className="mx-auto max-w-2xl px-4 py-2">
+          <h1 className="text-lg font-semibold text-white">Chat Room</h1>
+          <div className="flex items-cnter gap-2">
+            <p className="text-xs text-slate-400">
+              Logged in as <span className="font-bold"> {username}</span>
+            </p>
+            <span
+              className={`inline-flex items-center gap-1.5 text-xs font-medium py-1 rounded-full ${
+                isConnected
+                  ? 'bg-emerald-500/10 text-emerald-400'
+                  : 'bg-red-500/10 text-red-400'
+              }`}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  isConnected ? 'bg-emerald-400' : 'bg-red-400'
+                }`}
+              />
+            </span>
+          </div>
+        </div>
+      </header>
+
+      <main className="flex-1 overflow-y-auto">
+        <div className="max-w-2xl mx-auto px-4 py-6 space-y-4">
+          {messages.length === 0 && (
+            <div className="text-center text-slate-500 py-12">
+              No message yet. Say hello!
+            </div>
+          )}
+          <div className="mb-4 px-1">
+            <div className="text-xs font-medium text-slate-400 mb-2">
+              Online ({onlineUsers.length})
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {onlineUsers.map((user) => (
+                <span
+                  key={user}
+                  className={`text-xs px-2.5 py-1 rounded-full ${
+                    user === username
+                      ? 'bg-emerald-500/20 text-emerald-400'
+                      : 'bg-slate-800 text-slate-300'
+                  }`}
+                >
+                  {user === username ? `${user} (you)` : user}
+                </span>
+              ))}
+            </div>
+          </div>
+          {messages.map((msg, i) => {
+            if (msg.type === 'system') {
+              return (
+                <div key={i} className="flex justify-center my-3">
+                  <span className="text-xs text-slate-500 bg-slate-800/60 px-3 py-1 rounded-full">
+                    {msg.content}
+                  </span>
+                </div>
+              )
+            }
+            const isMe = msg.username === username
+
+            return (
+              <div
+                key={i}
+                className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}
+              >
+                <div
+                  className={`max-w-[80%] rounded-2xl px-4 py-2.5 ${
+                    isMe
+                      ? 'bg-emerald-500 text-slate-900 rounded-br-md'
+                      : 'bg-slate-800 text-slate-100 rounded-bl-md'
+                  }`}
+                >
+                  {!isMe && (
+                    <div className="text-xs font-medium text-emerald-400 mb-1">
+                      {msg.username}
+                    </div>
+                  )}
+                  <p className="text-sm leading-relaxed">{msg.content}</p>
+                </div>
+              </div>
+            )
+          })}
+          <div ref={messagesEndRef} />
+        </div>
+      </main>
+
+      <footer className="border-t border-slate-800 bg-slate-900/80 backdrop-blur-sm">
+        <div className="max-w-2xl mx-auto px-4 py-4">
+          <div className="flex gap-3">
+            <input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="type a message"
+              className="flex-1 px-4 py-3 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 transition"
+              onKeyDown={(e) => e.key === 'Enter' && sendMessage()}
+            />
+            <button
+              onClick={sendMessage}
+              disabled={!input.trim() || !isConnected}
+              className="px-5 py-3 bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-700 disabled:text-slate-500 text-slate-900 font-semibold rounded-xl transition-all duration-200"
+            >
+              Send
+            </button>
+          </div>
+          <div className="mt-3 text-center">
+            <Link
+              to="/"
+              className="text-xs text-slate-500 hover:text-slate-400 transition"
+            >
+              ← Leave chat
+            </Link>
+          </div>
+        </div>
+      </footer>
+    </div>
+  )
+}
