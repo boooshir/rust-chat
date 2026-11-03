@@ -34,7 +34,7 @@ function RouteComponent() {
   const hasJoinedRef = React.useRef(false)
   const usernameRef = React.useRef(username)
   const messagesEndRef = React.useRef<HTMLDivElement>(null)
-
+  const TOKEN = import.meta.env.VITE_WS_TOKEN || 'supersecret123'
   // Auto scroll to bottom
   React.useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -54,16 +54,18 @@ function RouteComponent() {
     )
 
     socket.onopen = () => {
-      console.log('WebScoket connected')
+      console.log('WebScoket connected to roomId:', roomId)
       setConnectionStatus('connected')
       reconnectionAttempt.current = 0
 
       // If user already joined before, re-join automatically
       if (hasJoinedRef.current && usernameRef.current) {
+        hasJoinedRef.current = true
         socket.send(
           JSON.stringify({
             type: 'join',
             username: usernameRef.current,
+            token: TOKEN,
           }),
         )
       }
@@ -133,7 +135,7 @@ function RouteComponent() {
     setMessages([])
     setOnlineUsers([])
     setTypingUsers([])
-    hasJoinedRef.current = false
+    // hasJoinedRef.current = false
 
     shouldReconnect.current = true
     reconnectionAttempt.current = 0
@@ -161,6 +163,7 @@ function RouteComponent() {
     const joinMsg = {
       type: 'join',
       username: username.trim(),
+      token: TOKEN,
     }
 
     ws.current.send(JSON.stringify(joinMsg))
@@ -191,6 +194,7 @@ function RouteComponent() {
       JSON.stringify({
         type: 'typing',
         username: username,
+        token: TOKEN,
       }),
     )
   }
@@ -241,56 +245,56 @@ function RouteComponent() {
   return (
     <div className="min-h-screen bg-slate-900 flex flex-col">
       <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur-sm sticky top-0 z-10 ">
-        <div className="flex gap-2">
-          {ROOMS.map((room) => (
-            <button
-              key={room.id}
-              onClick={() => setRoomId(room.id)}
-              className={`text-xs px-3 py-1.5 rounded-full transition ${
-                roomId === room.id
-                  ? 'bg-emerald-500 text-slate-900 font-medium'
-                  : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
-              }`}
-            >
-              {room.name}
-            </button>
-          ))}
+        <div className="mx-auto max-w-2xl px-4 py-2">
+          <h1 className="text-lg font-semibold text-white">Chat Room</h1>
+          <div className="flex items-center gap-2">
+            <p className="text-xs text-slate-400">
+              Logged in as <span className="font-bold"> {username}</span>
+            </p>
+            <div className="flex items-center gap-2">
+              <span
+                className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full ${
+                  connectionStatus === 'connected'
+                    ? 'bg-emerald-500/10 text-emerald-400'
+                    : connectionStatus === 'reconnecting' ||
+                        connectionStatus === 'connecting'
+                      ? 'bg-amber-500/10 text-amber-400'
+                      : 'bg-red-500/10 text-red-400'
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    connectionStatus === 'connected'
+                      ? 'bg-emerald-400'
+                      : connectionStatus === 'reconnecting' ||
+                          connectionStatus === 'connecting'
+                        ? 'bg-amber-400 animate-pulse'
+                        : 'bg-red-400'
+                  }`}
+                />
+                {connectionStatus === 'connected' && 'Connected'}
+                {connectionStatus === 'connecting' && 'Connecting...'}
+                {connectionStatus === 'reconnecting' && 'Reconnecting...'}
+                {connectionStatus === 'disconnected' && 'Disconnected'}
+              </span>
+            </div>
+          </div>
+          <div className="flex gap-2">
+            {ROOMS.map((room) => (
+              <button
+                key={room.id}
+                onClick={() => setRoomId(room.id)}
+                className={`text-xs px-3 py-1.5 rounded-full transition ${
+                  roomId === room.id
+                    ? 'bg-emerald-500 text-slate-900 font-medium'
+                    : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
+                }`}
+              >
+                {room.name}
+              </button>
+            ))}
+          </div>
         </div>
-        {/* <div className="mx-auto max-w-2xl px-4 py-2"> */}
-        {/*   <h1 className="text-lg font-semibold text-white">Chat Room</h1> */}
-        {/*   <div className="flex items-center gap-2"> */}
-        {/*     <p className="text-xs text-slate-400"> */}
-        {/*       Logged in as <span className="font-bold"> {username}</span> */}
-        {/*     </p> */}
-        {/*     <div className="flex items-center gap-2"> */}
-        {/*       <span */}
-        {/*         className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full ${ */}
-        {/*           connectionStatus === 'connected' */}
-        {/*             ? 'bg-emerald-500/10 text-emerald-400' */}
-        {/*             : connectionStatus === 'reconnecting' || */}
-        {/*                 connectionStatus === 'connecting' */}
-        {/*               ? 'bg-amber-500/10 text-amber-400' */}
-        {/*               : 'bg-red-500/10 text-red-400' */}
-        {/*         }`} */}
-        {/*       > */}
-        {/*         <span */}
-        {/*           className={`w-1.5 h-1.5 rounded-full ${ */}
-        {/*             connectionStatus === 'connected' */}
-        {/*               ? 'bg-emerald-400' */}
-        {/*               : connectionStatus === 'reconnecting' || */}
-        {/*                   connectionStatus === 'connecting' */}
-        {/*                 ? 'bg-amber-400 animate-pulse' */}
-        {/*                 : 'bg-red-400' */}
-        {/*           }`} */}
-        {/*         /> */}
-        {/*         {connectionStatus === 'connected' && 'Connected'} */}
-        {/*         {connectionStatus === 'connecting' && 'Connecting...'} */}
-        {/*         {connectionStatus === 'reconnecting' && 'Reconnecting...'} */}
-        {/*         {connectionStatus === 'disconnected' && 'Disconnected'} */}
-        {/*       </span> */}
-        {/*     </div> */}
-        {/*   </div> */}
-        {/* </div> */}
       </header>
 
       <main className="flex-1 overflow-y-auto">

@@ -1,0 +1,4 @@
+client/.local.env
+server/chat.db
+server/.env
+server/posting/local.env
