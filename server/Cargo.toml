@@ -12,3 +12,11 @@ serde = {version = "1.0.229", features = ["derive"]}
 serde_json = "1.0.154"
 tracing = "0.1.44"
 tracing-subscriber = "0.3.23"
+dotenvy = "0.15.7"
+sqlx = {version = "0.9.0", features = ["runtime-tokio", "sqlite"] }
+bcrypt = "0.19.3"
+jsonwebtoken = {version = "11.1.0", features = ["aws_lc_rs"]}
+chrono = "0.4.45"
+axum-extra = {version = "0.12.6", features = ["cookie"]}
+cookie = "0.18.2"
+time = { version = "0.3.55", features = ["formatting"] }
