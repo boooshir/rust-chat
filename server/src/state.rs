@@ -10,7 +10,6 @@ pub struct Room {
 
 pub struct AppState {
     pub rooms: Mutex<HashMap<String, Room>>,
-    pub secret_token: String, // simple shared secret <- we will remove this later
     pub jwt_secret: String,
     pub db: SqlitePool,
 }

@@ -1,5 +1,10 @@
 import { fetchUser } from '#/lib/auth.ts'
-import { createFileRoute, Link, redirect } from '@tanstack/react-router'
+import {
+  createFileRoute,
+  Link,
+  redirect,
+  useRouter,
+} from '@tanstack/react-router'
 import React from 'react'
 
 export const Route = createFileRoute('/chat')({
@@ -60,6 +65,7 @@ function RouteComponent() {
   const hasJoinedRef = React.useRef(false)
   const usernameRef = React.useRef(username)
   const messagesEndRef = React.useRef<HTMLDivElement>(null)
+  const router = useRouter()
   // Auto scroll to bottom
   React.useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -84,15 +90,15 @@ function RouteComponent() {
       reconnectionAttempt.current = 0
 
       // If user already joined before, re-join automatically
-      if (hasJoinedRef.current && usernameRef.current) {
-        hasJoinedRef.current = true
-        socket.send(
-          JSON.stringify({
-            type: 'join',
-            username: usernameRef.current,
-          }),
-        )
-      }
+      // if (hasJoinedRef.current && usernameRef.current) {
+      //   hasJoinedRef.current = true
+      //   socket.send(
+      //     JSON.stringify({
+      //       type: 'join',
+      //       username: usernameRef.current,
+      //     }),
+      //   )
+      // }
     }
 
     socket.onmessage = (event) => {
@@ -165,16 +171,6 @@ function RouteComponent() {
     reconnectionAttempt.current = 0
     connect()
   }, [roomId])
-  // Connect to WebSocket
-  // React.useEffect(() => {
-  //   shouldReconnect.current = true
-  //   connect()
-  //
-  //   return () => {
-  //     shouldReconnect.current = false
-  //     ws.current?.close()
-  //   }
-  // }, [])
 
   const joinChat = () => {
     const name = username.trim()
@@ -216,105 +212,127 @@ function RouteComponent() {
     ws.current.send(
       JSON.stringify({
         type: 'typing',
-        username: username,
       }),
     )
   }
 
-  if (!hasJoined) {
-    return (
-      <div className="min-h-screen bg-linear-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center p-6">
-        <div className="w-full max-w-sm space-y-6">
-          <div className="text-center space-y-2">
-            <h2 className="text-2xl font-bold text-white">Join the Chat</h2>
-            <p className="text-slate-400 text-sm">
-              Choose a username to continue
-            </p>
-          </div>
-
-          <div className="space-y-4">
-            <input
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder="Your name..."
-              className="w-full px-4 py-3 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 transition"
-              onKeyDown={(e) => e.key === 'Enter' && joinChat()}
-              autoFocus
-            />
-
-            <button
-              onClick={joinChat}
-              disabled={!username.trim()}
-              className="w-full py-3 bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-700 disabled:text-slate-500 text-slate-900 font-semibold rounded-xl transition-all duration-200"
-            >
-              Join Chat
-            </button>
-          </div>
-
-          <div className="text-center">
-            <Link
-              to="/"
-              className="text-sm text-slate-400 hover:text-white transition"
-            >
-              ← Back to Home
-            </Link>
-          </div>
-        </div>
-      </div>
-    )
+  const handleLogout = async () => {
+    const API_URL = import.meta.env.VITE_API_URL
+    const res = await fetch(`http://${API_URL}/api/logout`, {
+      method: 'POST',
+      credentials: 'include',
+    })
+    if (!res.ok) {
+      alert(res.statusText)
+    } else {
+      localStorage.removeItem('username')
+      router.navigate({ to: '/login' })
+    }
   }
+  // if (!hasJoined) {
+  //   return (
+  //     <div className="min-h-screen bg-linear-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center p-6">
+  //       <div className="w-full max-w-sm space-y-6">
+  //         <div className="text-center space-y-2">
+  //           <h2 className="text-2xl font-bold text-white">Join the Chat</h2>
+  //           <p className="text-slate-400 text-sm">
+  //             Choose a username to continue
+  //           </p>
+  //         </div>
+  //
+  //         <div className="space-y-4">
+  //           <input
+  //             value={username}
+  //             onChange={(e) => setUsername(e.target.value)}
+  //             placeholder="Your name..."
+  //             className="w-full px-4 py-3 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 transition"
+  //             onKeyDown={(e) => e.key === 'Enter' && joinChat()}
+  //             autoFocus
+  //           />
+  //
+  //           <button
+  //             onClick={joinChat}
+  //             disabled={!username.trim()}
+  //             className="w-full py-3 bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-700 disabled:text-slate-500 text-slate-900 font-semibold rounded-xl transition-all duration-200"
+  //           >
+  //             Join Chat
+  //           </button>
+  //         </div>
+  //
+  //         <div className="text-center">
+  //           <Link
+  //             to="/"
+  //             className="text-sm text-slate-400 hover:text-white transition"
+  //           >
+  //             ← Back to Home
+  //           </Link>
+  //         </div>
+  //       </div>
+  //     </div>
+  //   )
+  // }
 
   return (
     <div className="min-h-screen bg-slate-900 flex flex-col">
       <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur-sm sticky top-0 z-10 ">
         <div className="mx-auto max-w-2xl px-4 py-2">
-          <h1 className="text-lg font-semibold text-white">Chat Room</h1>
-          <div className="flex items-center gap-2">
-            <p className="text-xs text-slate-400">
-              Logged in as <span className="font-bold"> {username}</span>
-            </p>
-            <div className="flex items-center gap-2">
-              <span
-                className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full ${
-                  connectionStatus === 'connected'
-                    ? 'bg-emerald-500/10 text-emerald-400'
-                    : connectionStatus === 'reconnecting' ||
-                        connectionStatus === 'connecting'
-                      ? 'bg-amber-500/10 text-amber-400'
-                      : 'bg-red-500/10 text-red-400'
-                }`}
-              >
-                <span
-                  className={`w-1.5 h-1.5 rounded-full ${
-                    connectionStatus === 'connected'
-                      ? 'bg-emerald-400'
-                      : connectionStatus === 'reconnecting' ||
-                          connectionStatus === 'connecting'
-                        ? 'bg-amber-400 animate-pulse'
-                        : 'bg-red-400'
-                  }`}
-                />
-                {connectionStatus === 'connected' && 'Connected'}
-                {connectionStatus === 'connecting' && 'Connecting...'}
-                {connectionStatus === 'reconnecting' && 'Reconnecting...'}
-                {connectionStatus === 'disconnected' && 'Disconnected'}
-              </span>
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-lg font-semibold text-white">Chat Room</h1>
+              <div className="flex items-center gap-2">
+                <p className="text-xs text-slate-400">
+                  Logged in as <span className="font-bold"> {username}</span>
+                </p>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full ${
+                      connectionStatus === 'connected'
+                        ? 'bg-emerald-500/10 text-emerald-400'
+                        : connectionStatus === 'reconnecting' ||
+                            connectionStatus === 'connecting'
+                          ? 'bg-amber-500/10 text-amber-400'
+                          : 'bg-red-500/10 text-red-400'
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        connectionStatus === 'connected'
+                          ? 'bg-emerald-400'
+                          : connectionStatus === 'reconnecting' ||
+                              connectionStatus === 'connecting'
+                            ? 'bg-amber-400 animate-pulse'
+                            : 'bg-red-400'
+                      }`}
+                    />
+                    {connectionStatus === 'connected' && 'Connected'}
+                    {connectionStatus === 'connecting' && 'Connecting...'}
+                    {connectionStatus === 'reconnecting' && 'Reconnecting...'}
+                    {connectionStatus === 'disconnected' && 'Disconnected'}
+                  </span>
+                </div>
+              </div>
+              <div className="flex gap-2">
+                {ROOMS.map((room) => (
+                  <button
+                    key={room.id}
+                    onClick={() => setRoomId(room.id)}
+                    className={`text-xs px-3 py-1.5 rounded-full transition ${
+                      roomId === room.id
+                        ? 'bg-emerald-500 text-slate-900 font-medium'
+                        : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
+                    }`}
+                  >
+                    {room.name}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-          <div className="flex gap-2">
-            {ROOMS.map((room) => (
-              <button
-                key={room.id}
-                onClick={() => setRoomId(room.id)}
-                className={`text-xs px-3 py-1.5 rounded-full transition ${
-                  roomId === room.id
-                    ? 'bg-emerald-500 text-slate-900 font-medium'
-                    : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
-                }`}
-              >
-                {room.name}
-              </button>
-            ))}
+            <button
+              className="px-2 py-1 rounded-lg bg-red-400 hover:bg-red-400/90 text-white"
+              onClick={handleLogout}
+            >
+              Logout
+            </button>
           </div>
         </div>
       </header>
@@ -355,8 +373,9 @@ function RouteComponent() {
                 </div>
               )
             }
-            const isMe = msg.username === username
 
+            const isMe = msg.username === username
+            console.log(msg.username)
             return (
               <div
                 key={i}

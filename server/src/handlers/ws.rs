@@ -18,95 +18,50 @@ pub async fn handle_socket(
 
     let tx = get_or_create_room(&state, &room_id).await;
     let mut rx = tx.subscribe();
+    // =====================
+    // 1. Add user to room + send history
+    // =====================
+    let is_new_user = {
+        let mut rooms = state.rooms.lock().await;
+        if let Some(room) = rooms.get_mut(&room_id) {
+            room.online_users.insert(username.clone())
+        } else {
+            false
+        }
+    };
 
-    // let username = {
-    //     let Some(Ok(Message::Text(text))) = receiver.next().await else {
-    //         return;
-    //     };
-    //
-    //     let Ok(client_msg) = serde_json::from_str::<ClientMessage>(&text) else {
-    //         let _ = sender
-    //             .send(Message::Text(
-    //                 serde_json::to_string(&ServerMessage::Error {
-    //                     content: "Invalid message format".to_string(),
-    //                 })
-    //                 .unwrap()
-    //                 .into(),
-    //             ))
-    //             .await;
-    //         return;
-    //     };
-    //     let ClientMessage::Join { token } = client_msg else {
-    //         let _ = sender
-    //             .send(Message::Text(
-    //                 serde_json::to_string(&ServerMessage::Error {
-    //                     content: "First message must be a join".to_string(),
-    //                 })
-    //                 .unwrap()
-    //                 .into(),
-    //             ))
-    //             .await;
-    //         return;
-    //     };
-    //     // verify jwt
-    //     let claims = match verify_jwt(&token, &state.jwt_secret) {
-    //         Ok(claims) => claims,
-    //         Err(_) => {
-    //             let _ = sender
-    //                 .send(Message::Text(
-    //                     serde_json::to_string(&ServerMessage::Error {
-    //                         content: "Invalid or expired token".to_string(),
-    //                     })
-    //                     .unwrap()
-    //                     .into(),
-    //                 ))
-    //                 .await;
-    //             return;
-    //         }
-    //     };
-    //     let name = claims.sub; //username from jwt
-    //
-    //     // add user to the room
-    //     let is_new_user = {
-    //         let mut rooms = state.rooms.lock().await;
-    //         if let Some(room) = rooms.get_mut(&room_id) {
-    //             room.online_users.insert(name.clone())
-    //         } else {
-    //             false
-    //         }
-    //     };
-    //     // Send history
-    //     {
-    //         let rooms = state.rooms.lock().await;
-    //         if let Some(room) = rooms.get(&room_id) {
-    //             for msg in &room.messages {
-    //                 if sender
-    //                     .send(Message::Text(msg.clone().into()))
-    //                     .await
-    //                     .is_err()
-    //                 {
-    //                     return;
-    //                 }
-    //             }
-    //         }
-    //     }
-    //     // ========================
-    //     // First wait for the join message
-    //     // ========================
-    //     if is_new_user {
-    //         let system_msg = ServerMessage::System {
-    //             content: format!("{} joined the room", name),
-    //         };
-    //         if let Ok(json) = serde_json::to_string(&system_msg) {
-    //             let _ = tx.send(json.clone());
-    //             save_message(&state, &room_id, &json).await;
-    //         }
-    //     };
-    //
-    //     broadcast_online_users(&state, &room_id, &tx).await;
-    //     Some(name)
-    // };
+    // Send message hisoty only to this client
+    {
+        let rooms = state.rooms.lock().await;
+        if let Some(room) = rooms.get(&room_id) {
+            for msg in &room.messages {
+                if sender
+                    .send(Message::Text(msg.clone().into()))
+                    .await
+                    .is_err()
+                {
+                    return;
+                }
+            }
+        }
+    }
 
+    // Announce join (only if new)
+    if is_new_user {
+        let system_msg = ServerMessage::System {
+            content: format!("{} joined the room", username.clone()),
+        };
+        if let Ok(json) = serde_json::to_string(&system_msg) {
+            let _ = tx.send(json.clone());
+            save_message(&state, &room_id, &json).await;
+        }
+    };
+    // Broadcast current online users
+    broadcast_online_users(&state, &room_id, &tx).await;
+
+    // ===========================
+    // 2. Forward broadcast messages -> this client
+    // ===========================
     let mut send_task = tokio::spawn(async move {
         while let Ok(msg) = rx.recv().await {
             if sender.send(Message::Text(msg.into())).await.is_err() {
@@ -115,7 +70,7 @@ pub async fn handle_socket(
         }
     });
     // ===========================
-    // Task 2: Receive message from client
+    // 3. Receive message from client
     // ===========================
 
     let mut recv_task = tokio::spawn({
@@ -149,7 +104,9 @@ pub async fn handle_socket(
                     }
                 }
             }
-            // client disconnected -> remove from online list
+            // ===========================
+            // 4. User left
+            // ===========================
             {
                 let mut rooms = state.rooms.lock().await;
                 if let Some(room) = rooms.get_mut(&room_id) {

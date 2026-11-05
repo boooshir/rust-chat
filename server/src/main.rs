@@ -37,7 +37,6 @@ async fn main() {
     let pool = create_pool().await;
     init_db(&pool).await;
 
-    let secret_token = env::var("SECRET_TOKEN").unwrap_or_else(|_| "supersecret123".to_string());
     let host = env::var("HOST").unwrap_or_else(|_| "0.0.0.0".to_string());
     let port = env::var("PORT").unwrap_or_else(|_| "3001".to_string());
     let addr = format!("{}:{}", host, port);
@@ -45,7 +44,6 @@ async fn main() {
     let jwt_secret = env::var("JWT_SECRET").unwrap_or_else(|_| "myjwtsecretkey123456".to_string());
     let state = Arc::new(AppState {
         rooms: Mutex::new(HashMap::new()),
-        secret_token,
         jwt_secret,
         db: pool,
     });

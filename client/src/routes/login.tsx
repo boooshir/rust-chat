@@ -17,7 +17,6 @@ function RouteComponent() {
     setError('')
     setLoading(true)
     const API_URL = import.meta.env.VITE_API_URL
-    console.log(API_URL)
     try {
       const res = await fetch(`http://${API_URL}/api/login`, {
         method: 'POST',
@@ -32,7 +31,7 @@ function RouteComponent() {
       }
       const data = await res.json()
       localStorage.setItem('username', data.username)
-      router.navigate({ to: '/' })
+      router.navigate({ to: '/chat' })
     } catch {
       setError('Server error')
     } finally {
