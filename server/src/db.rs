@@ -24,6 +24,41 @@ pub async fn init_db(pool: &SqlitePool) {
     .await
     .expect("Failed to create users table");
 
+    // Room table
+    sqlx::query(
+        r#"
+        CREATE TABLE IF NOT EXISTS rooms (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            created_by INTEGER NOT NULL,
+            password_hash TEXT,
+            invite_code TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (created_by) REFERENCES users(id)
+        )
+        "#,
+    )
+    .execute(pool)
+    .await
+    .expect("Failed to create rooms table");
+
+    // Room members (who is allowed to enter)
+    sqlx::query(
+        r#"
+        CREATE TABLE IF NOT EXISTS room_members (
+            room_id TEXT NOT NULL,
+            user_id INTEGER NOT NULL,
+            joined_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (room_id, user_id),
+            FOREIGN KEY (room_id) REFERENCES rooms(id),
+            FOREIGN KEY (user_id) REFERENCES users(id)
+        )
+        "#,
+    )
+    .execute(pool)
+    .await
+    .expect("Failed to create room_members table");
+
     // message table
     sqlx::query(
         r#"

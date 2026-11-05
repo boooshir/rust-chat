@@ -17,13 +17,32 @@ function Home() {
           </p>
         </div>
 
-        <Link
-          to="/chat"
-          className="inline-flex items-center gap-2 px-8 py-3.5 bg-emerald-500 hover:bg-emerald-400 text-slate-900 font-semibold rounded-xl transition-all duration-200 shadow-lg shadow-emerald-500/20 hover:shadow-emerald-400/30 hover:-translate-y-0.5"
-        >
-          Enter Chat
-          <span className="text-xl">→</span>
-        </Link>
+        <div className="flex flex-col sm:flex-row gap-3 justify-center">
+          <Link
+            to="/rooms"
+            className="px-6 py-3 bg-emerald-500 text-slate-900 font-semibold rounded-xl text-center"
+          >
+            My Room
+          </Link>
+          <Link
+            to="/rooms/create"
+            className="px-6 py-3 bg-emerald-500 text-slate-900 font-semibold rounded-xl text-center"
+          >
+            Create Room
+          </Link>
+          <Link
+            to="/rooms/join"
+            className="px-6 py-3 bg-slate-700 text-white font-semibold rounded-xl text-center"
+          >
+            Join Room
+          </Link>
+          <Link
+            to="/login"
+            className="px-6 py-3 bg-slate-800 text-slate-300 font-semibold rounded-xl text-center"
+          >
+            Login
+          </Link>
+        </div>
       </div>
     </div>
   )

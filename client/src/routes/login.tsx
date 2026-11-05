@@ -31,7 +31,7 @@ function RouteComponent() {
       }
       const data = await res.json()
       localStorage.setItem('username', data.username)
-      router.navigate({ to: '/chat' })
+      router.navigate({ to: '/' })
     } catch {
       setError('Server error')
     } finally {

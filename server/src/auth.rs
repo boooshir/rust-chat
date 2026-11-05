@@ -4,18 +4,24 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Claims {
-    pub sub: String,
+    pub user_id: i64,
+    pub username: String,
     pub exp: usize,
     pub iat: usize,
 }
 
-pub fn create_jwt(username: &str, secret: &str) -> Result<String, jsonwebtoken::errors::Error> {
+pub fn create_jwt(
+    user_id: i64,
+    username: &str,
+    secret: &str,
+) -> Result<String, jsonwebtoken::errors::Error> {
     let now = Utc::now();
 
     let expire = now + Duration::hours(24);
 
     let claims = Claims {
-        sub: username.to_string(),
+        user_id,
+        username: username.to_string(),
         iat: now.timestamp() as usize,
         exp: expire.timestamp() as usize,
     };

@@ -82,13 +82,15 @@ pub async fn login(
     let username = payload.username.trim().to_string();
     let password = payload.password.trim().to_string();
 
-    let row = sqlx::query_as::<_, (String,)>("SELECT password_hash from users WHERE username = ?")
-        .bind(&username)
-        .fetch_optional(&state.db)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let row = sqlx::query_as::<_, (i64, String)>(
+        "SELECT id, password_hash from users WHERE username = ?",
+    )
+    .bind(&username)
+    .fetch_optional(&state.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
-    let Some((password_hash,)) = row else {
+    let Some((user_id, password_hash)) = row else {
         return Err(StatusCode::UNAUTHORIZED);
     };
 
@@ -97,8 +99,8 @@ pub async fn login(
     if !valid {
         return Err(StatusCode::UNAUTHORIZED);
     }
-    let token =
-        create_jwt(&username, &state.jwt_secret).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let token = create_jwt(user_id, &username, &state.jwt_secret)
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     let cookie = create_auth_cookie(&token);
 
@@ -137,7 +139,7 @@ pub async fn me(
         crate::auth::verify_jwt(&token, &state.jwt_secret).map_err(|_| StatusCode::UNAUTHORIZED)?;
 
     Ok(Json(AuthResponse {
-        username: claims.sub,
+        username: claims.username,
         message: "Authenticated".to_string(),
     }))
 }

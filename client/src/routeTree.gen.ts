@@ -10,18 +10,17 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as ChatRouteImport } from './routes/chat'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as RegisterRouteImport } from './routes/register'
+import { Route as RoomsRouteImport } from './routes/rooms'
+import { Route as ChatRoomIdRouteImport } from './routes/chat.$roomId'
+import { Route as RoomsIndexRouteImport } from './routes/rooms.index'
+import { Route as RoomsCreateRouteImport } from './routes/rooms.create'
+import { Route as RoomsJoinRouteImport } from './routes/rooms.join'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ChatRoute = ChatRouteImport.update({
-  id: '/chat',
-  path: '/chat',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -34,39 +33,100 @@ const RegisterRoute = RegisterRouteImport.update({
   path: '/register',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RoomsRoute = RoomsRouteImport.update({
+  id: '/rooms',
+  path: '/rooms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChatRoomIdRoute = ChatRoomIdRouteImport.update({
+  id: '/chat/$roomId',
+  path: '/chat/$roomId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RoomsIndexRoute = RoomsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => RoomsRoute,
+} as any)
+const RoomsCreateRoute = RoomsCreateRouteImport.update({
+  id: '/create',
+  path: '/create',
+  getParentRoute: () => RoomsRoute,
+} as any)
+const RoomsJoinRoute = RoomsJoinRouteImport.update({
+  id: '/join',
+  path: '/join',
+  getParentRoute: () => RoomsRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/chat': typeof ChatRoute
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
+  '/rooms': typeof RoomsRouteWithChildren
+  '/chat/$roomId': typeof ChatRoomIdRoute
+  '/rooms/create': typeof RoomsCreateRoute
+  '/rooms/join': typeof RoomsJoinRoute
+  '/rooms/': typeof RoomsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/chat': typeof ChatRoute
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
+  '/chat/$roomId': typeof ChatRoomIdRoute
+  '/rooms/create': typeof RoomsCreateRoute
+  '/rooms/join': typeof RoomsJoinRoute
+  '/rooms': typeof RoomsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/chat': typeof ChatRoute
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
+  '/rooms': typeof RoomsRouteWithChildren
+  '/chat/$roomId': typeof ChatRoomIdRoute
+  '/rooms/create': typeof RoomsCreateRoute
+  '/rooms/join': typeof RoomsJoinRoute
+  '/rooms/': typeof RoomsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/chat' | '/login' | '/register'
+  fullPaths:
+    | '/'
+    | '/login'
+    | '/register'
+    | '/rooms'
+    | '/chat/$roomId'
+    | '/rooms/create'
+    | '/rooms/join'
+    | '/rooms/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/chat' | '/login' | '/register'
-  id: '__root__' | '/' | '/chat' | '/login' | '/register'
+  to:
+    | '/'
+    | '/login'
+    | '/register'
+    | '/chat/$roomId'
+    | '/rooms/create'
+    | '/rooms/join'
+    | '/rooms'
+  id:
+    | '__root__'
+    | '/'
+    | '/login'
+    | '/register'
+    | '/rooms'
+    | '/chat/$roomId'
+    | '/rooms/create'
+    | '/rooms/join'
+    | '/rooms/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  ChatRoute: typeof ChatRoute
   LoginRoute: typeof LoginRoute
   RegisterRoute: typeof RegisterRoute
+  RoomsRoute: typeof RoomsRouteWithChildren
+  ChatRoomIdRoute: typeof ChatRoomIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -76,13 +136,6 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/chat': {
-      id: '/chat'
-      path: '/chat'
-      fullPath: '/chat'
-      preLoaderRoute: typeof ChatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -99,14 +152,64 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RegisterRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/rooms': {
+      id: '/rooms'
+      path: '/rooms'
+      fullPath: '/rooms'
+      preLoaderRoute: typeof RoomsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/chat/$roomId': {
+      id: '/chat/$roomId'
+      path: '/chat/$roomId'
+      fullPath: '/chat/$roomId'
+      preLoaderRoute: typeof ChatRoomIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rooms/': {
+      id: '/rooms/'
+      path: '/'
+      fullPath: '/rooms/'
+      preLoaderRoute: typeof RoomsIndexRouteImport
+      parentRoute: typeof RoomsRoute
+    }
+    '/rooms/create': {
+      id: '/rooms/create'
+      path: '/create'
+      fullPath: '/rooms/create'
+      preLoaderRoute: typeof RoomsCreateRouteImport
+      parentRoute: typeof RoomsRoute
+    }
+    '/rooms/join': {
+      id: '/rooms/join'
+      path: '/join'
+      fullPath: '/rooms/join'
+      preLoaderRoute: typeof RoomsJoinRouteImport
+      parentRoute: typeof RoomsRoute
+    }
   }
 }
 
+interface RoomsRouteChildren {
+  RoomsCreateRoute: typeof RoomsCreateRoute
+  RoomsJoinRoute: typeof RoomsJoinRoute
+  RoomsIndexRoute: typeof RoomsIndexRoute
+}
+
+const RoomsRouteChildren: RoomsRouteChildren = {
+  RoomsCreateRoute: RoomsCreateRoute,
+  RoomsJoinRoute: RoomsJoinRoute,
+  RoomsIndexRoute: RoomsIndexRoute,
+}
+
+const RoomsRouteWithChildren = RoomsRoute._addFileChildren(RoomsRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  ChatRoute: ChatRoute,
   LoginRoute: LoginRoute,
   RegisterRoute: RegisterRoute,
+  RoomsRoute: RoomsRouteWithChildren,
+  ChatRoomIdRoute: ChatRoomIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
