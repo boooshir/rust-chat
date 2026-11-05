@@ -1,8 +1,33 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { fetchUser } from '#/lib/auth.ts'
+import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import React from 'react'
 
 export const Route = createFileRoute('/chat')({
+  beforeLoad: async ({ location }) => {
+    try {
+      const user = await fetchUser()
+      return { user }
+    } catch (error) {
+      throw redirect({
+        to: '/login',
+        search: {
+          redirect: location.href,
+        },
+      })
+    }
+  },
   component: RouteComponent,
+  loader: ({ context }) => {
+    const { user } = context
+    return { user }
+  },
+  pendingComponent: () => {
+    return (
+      <div className="min-h-screen bg-slate-900 text-slate-50 flex items-center justify-center p-6">
+        Loading chat...
+      </div>
+    )
+  },
 })
 
 type ChatMessage =
@@ -10,9 +35,10 @@ type ChatMessage =
   | { type: 'system'; content: string }
 
 function RouteComponent() {
+  const data = Route.useLoaderData()
   const [messages, setMessages] = React.useState<ChatMessage[]>([])
   const [input, setInput] = React.useState('')
-  const [username, setUsername] = React.useState('')
+  const [username, setUsername] = React.useState(data.user.username)
   const [hasJoined, setHasJoined] = React.useState(false)
   const [onlineUsers, setOnlineUsers] = React.useState<string[]>([])
   const [connectionStatus, setConnectionStatus] = React.useState<
@@ -34,7 +60,6 @@ function RouteComponent() {
   const hasJoinedRef = React.useRef(false)
   const usernameRef = React.useRef(username)
   const messagesEndRef = React.useRef<HTMLDivElement>(null)
-  const TOKEN = import.meta.env.VITE_WS_TOKEN || 'supersecret123'
   // Auto scroll to bottom
   React.useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -65,7 +90,6 @@ function RouteComponent() {
           JSON.stringify({
             type: 'join',
             username: usernameRef.current,
-            token: TOKEN,
           }),
         )
       }
@@ -163,7 +187,6 @@ function RouteComponent() {
     const joinMsg = {
       type: 'join',
       username: username.trim(),
-      token: TOKEN,
     }
 
     ws.current.send(JSON.stringify(joinMsg))
@@ -194,7 +217,6 @@ function RouteComponent() {
       JSON.stringify({
         type: 'typing',
         username: username,
-        token: TOKEN,
       }),
     )
   }
