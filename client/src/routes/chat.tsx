@@ -22,10 +22,10 @@ export const Route = createFileRoute('/chat')({
     }
   },
   component: RouteComponent,
-  loader: ({ context }) => {
-    const { user } = context
-    return { user }
-  },
+  // loader: ({ context }) => {
+  //   const { user } = context
+  //   return { user }
+  // },
   pendingComponent: () => {
     return (
       <div className="min-h-screen bg-slate-900 text-slate-50 flex items-center justify-center p-6">
@@ -40,11 +40,12 @@ type ChatMessage =
   | { type: 'system'; content: string }
 
 function RouteComponent() {
-  const data = Route.useLoaderData()
   const [messages, setMessages] = React.useState<ChatMessage[]>([])
   const [input, setInput] = React.useState('')
-  const [username, setUsername] = React.useState(data.user.username)
-  const [hasJoined, setHasJoined] = React.useState(false)
+  const [username] = React.useState(
+    () => localStorage.getItem('username') || 'Anonymouse',
+  )
+  // const [hasJoined, setHasJoined] = React.useState(false)
   const [onlineUsers, setOnlineUsers] = React.useState<string[]>([])
   const [connectionStatus, setConnectionStatus] = React.useState<
     'connecting' | 'connected' | 'disconnected' | 'reconnecting'
@@ -62,7 +63,7 @@ function RouteComponent() {
   const ws = React.useRef<WebSocket | null>(null)
   const reconnectionAttempt = React.useRef(0)
   const shouldReconnect = React.useRef(true)
-  const hasJoinedRef = React.useRef(false)
+  // const hasJoinedRef = React.useRef(false)
   const usernameRef = React.useRef(username)
   const messagesEndRef = React.useRef<HTMLDivElement>(null)
   const router = useRouter()
@@ -172,21 +173,21 @@ function RouteComponent() {
     connect()
   }, [roomId])
 
-  const joinChat = () => {
-    const name = username.trim()
-    if (!name || !ws.current) return
-
-    usernameRef.current = name
-    hasJoinedRef.current = true
-    setUsername(name)
-    setHasJoined(true)
-    const joinMsg = {
-      type: 'join',
-      username: username.trim(),
-    }
-
-    ws.current.send(JSON.stringify(joinMsg))
-  }
+  // const joinChat = () => {
+  //   const name = username.trim()
+  //   if (!name || !ws.current) return
+  //
+  //   usernameRef.current = name
+  //   hasJoinedRef.current = true
+  //   setUsername(name)
+  //   setHasJoined(true)
+  //   const joinMsg = {
+  //     type: 'join',
+  //     username: username.trim(),
+  //   }
+  //
+  //   ws.current.send(JSON.stringify(joinMsg))
+  // }
 
   const sendMessage = () => {
     if (
@@ -229,48 +230,6 @@ function RouteComponent() {
       router.navigate({ to: '/login' })
     }
   }
-  // if (!hasJoined) {
-  //   return (
-  //     <div className="min-h-screen bg-linear-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center p-6">
-  //       <div className="w-full max-w-sm space-y-6">
-  //         <div className="text-center space-y-2">
-  //           <h2 className="text-2xl font-bold text-white">Join the Chat</h2>
-  //           <p className="text-slate-400 text-sm">
-  //             Choose a username to continue
-  //           </p>
-  //         </div>
-  //
-  //         <div className="space-y-4">
-  //           <input
-  //             value={username}
-  //             onChange={(e) => setUsername(e.target.value)}
-  //             placeholder="Your name..."
-  //             className="w-full px-4 py-3 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 transition"
-  //             onKeyDown={(e) => e.key === 'Enter' && joinChat()}
-  //             autoFocus
-  //           />
-  //
-  //           <button
-  //             onClick={joinChat}
-  //             disabled={!username.trim()}
-  //             className="w-full py-3 bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-700 disabled:text-slate-500 text-slate-900 font-semibold rounded-xl transition-all duration-200"
-  //           >
-  //             Join Chat
-  //           </button>
-  //         </div>
-  //
-  //         <div className="text-center">
-  //           <Link
-  //             to="/"
-  //             className="text-sm text-slate-400 hover:text-white transition"
-  //           >
-  //             ← Back to Home
-  //           </Link>
-  //         </div>
-  //       </div>
-  //     </div>
-  //   )
-  // }
 
   return (
     <div className="min-h-screen bg-slate-900 flex flex-col">

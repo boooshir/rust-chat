@@ -30,18 +30,24 @@ pub async fn handle_socket(
         }
     };
 
-    // Send message hisoty only to this client
+    // Send message history only to this client
     {
-        let rooms = state.rooms.lock().await;
-        if let Some(room) = rooms.get(&room_id) {
-            for msg in &room.messages {
-                if sender
-                    .send(Message::Text(msg.clone().into()))
-                    .await
-                    .is_err()
-                {
-                    return;
-                }
+        let rows = sqlx::query_as::<_, (String,)>(
+            r#"
+            SELECT message_json FROM messages
+            WHERE room_id = ?
+            ORDER BY id ASC 
+            LIMIT 50
+            "#,
+        )
+        .bind(&room_id)
+        .fetch_all(&state.db)
+        .await
+        .unwrap_or_default();
+
+        for (msg,) in rows {
+            if sender.send(Message::Text(msg.into())).await.is_err() {
+                return;
             }
         }
     }
@@ -53,7 +59,7 @@ pub async fn handle_socket(
         };
         if let Ok(json) = serde_json::to_string(&system_msg) {
             let _ = tx.send(json.clone());
-            save_message(&state, &room_id, &json).await;
+            // don't save to database
         }
     };
     // Broadcast current online users
@@ -121,7 +127,7 @@ pub async fn handle_socket(
 
             if let Ok(json) = serde_json::to_string(&system_msg) {
                 let _ = tx.send(json.clone());
-                save_message(&state, &room_id, &json).await;
+                // don't save to the database
             }
 
             // broadcast updated online list

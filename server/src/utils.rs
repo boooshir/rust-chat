@@ -27,6 +27,30 @@ pub async fn get_or_create_room(state: &AppState, room_id: &str) -> broadcast::S
 }
 
 pub async fn save_message(state: &AppState, room_id: &str, message_json: &str) {
+    // save to database
+    let _ = sqlx::query("INSERT INTO messages (room_id, message_json) VALUES (?,?)")
+        .bind(room_id)
+        .bind(message_json)
+        .execute(&state.db)
+        .await;
+    // keep only last 50 messages per room in DB
+    let _ = sqlx::query(
+        r#"
+        DELETE FROM messages 
+        WHERE room_id = ?
+            AND id NOT IN (
+                SELECT id FROM messages
+                WHERE room_id = ?
+                ORDER BY id DESC 
+                LIMIT 50
+            )
+        "#,
+    )
+    .bind(room_id)
+    .bind(room_id)
+    .execute(&state.db)
+    .await;
+
     let mut rooms = state.rooms.lock().await;
 
     if let Some(room) = rooms.get_mut(room_id) {
