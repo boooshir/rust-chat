@@ -1,6 +1,10 @@
 use std::sync::Arc;
 
-use axum::{Json, extract::State, http::StatusCode};
+use axum::{
+    Json,
+    extract::{Path, State},
+    http::StatusCode,
+};
 use axum_extra::extract::CookieJar;
 use bcrypt::{DEFAULT_COST, hash};
 use serde::{Deserialize, Serialize};
@@ -208,4 +212,59 @@ pub async fn my_rooms(
         )
         .collect();
     Ok(Json(rooms))
+}
+
+#[derive(Serialize)]
+pub struct RoomDetail {
+    pub id: String,
+    pub name: String,
+    pub invite_code: String,
+    pub has_password: bool,
+}
+
+pub async fn get_room(
+    Path(room_id): Path<String>,
+    State(state): State<Arc<AppState>>,
+    jar: CookieJar,
+) -> Result<Json<RoomDetail>, StatusCode> {
+    let token = jar
+        .get("token")
+        .map(|c| c.value().to_string())
+        .ok_or(StatusCode::UNAUTHORIZED)?;
+
+    let claims = verify_jwt(&token, &state.jwt_secret).map_err(|_| StatusCode::UNAUTHORIZED)?;
+
+    // must be a member
+    let is_member = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM room_members WHERE room_id = ? AND user_id = ?",
+    )
+    .bind(&room_id)
+    .bind(claims.user_id)
+    .fetch_one(&state.db)
+    .await
+    .unwrap_or(0)
+        > 0;
+
+    if !is_member {
+        return Err(StatusCode::FORBIDDEN);
+    }
+
+    let row = sqlx::query_as::<_, (String, String, String, Option<String>)>(
+        "SELECT id, name,invite_code, password_hash FROM rooms WHERE id = ?",
+    )
+    .bind(&room_id)
+    .fetch_optional(&state.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let Some((id, name, invite_code, password_hash)) = row else {
+        return Err(StatusCode::NOT_FOUND);
+    };
+
+    Ok(Json(RoomDetail {
+        id,
+        name,
+        invite_code,
+        has_password: password_hash.is_some(),
+    }))
 }

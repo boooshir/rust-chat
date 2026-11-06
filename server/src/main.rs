@@ -23,7 +23,7 @@ use crate::{
     db::{create_pool, init_db},
     handlers::{
         auth::{login, logout, me, register},
-        rooms::{create_room, join_room, my_rooms},
+        rooms::{create_room, get_room, join_room, my_rooms},
         ws::handle_socket,
     },
     state::AppState,
@@ -61,6 +61,7 @@ async fn main() {
         .route("/api/login", post(login))
         .route("/api/logout", post(logout))
         .route("/api/me", get(me))
+        .route("/api/rooms/{room_id}", get(get_room))
         .route("/api/rooms/my", get(my_rooms))
         .route("/api/rooms", post(create_room))
         .route("/api/rooms/join", post(join_room))

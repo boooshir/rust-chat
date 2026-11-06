@@ -5,7 +5,7 @@ use std::sync::Arc;
 use crate::{
     message::{ClientMessage, ServerMessage},
     state::AppState,
-    utils::{broadcast_online_users, get_or_create_room, save_message},
+    utils::{broadcast_online_users, get_or_create_room, now_timestamp, save_message},
 };
 
 pub async fn handle_socket(
@@ -36,7 +36,7 @@ pub async fn handle_socket(
             r#"
             SELECT message_json FROM messages
             WHERE room_id = ?
-            ORDER BY id ASC 
+            ORDER BY id ASC
             LIMIT 50
             "#,
         )
@@ -56,6 +56,7 @@ pub async fn handle_socket(
     if is_new_user {
         let system_msg = ServerMessage::System {
             content: format!("{} joined the room", username.clone()),
+            timestamp: now_timestamp(),
         };
         if let Ok(json) = serde_json::to_string(&system_msg) {
             let _ = tx.send(json.clone());
@@ -91,6 +92,7 @@ pub async fn handle_socket(
                             let chat_msg = ServerMessage::Chat {
                                 username: username.clone(),
                                 content,
+                                timestamp: now_timestamp(),
                             };
                             if let Ok(json) = serde_json::to_string(&chat_msg) {
                                 let _ = tx.send(json.clone());
@@ -123,6 +125,7 @@ pub async fn handle_socket(
             }
             let system_msg = ServerMessage::System {
                 content: format!("{} left the room", username.clone()),
+                timestamp: now_timestamp(),
             };
 
             if let Ok(json) = serde_json::to_string(&system_msg) {

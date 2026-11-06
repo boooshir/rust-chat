@@ -1,4 +1,5 @@
 import { fetchUser } from '#/lib/auth.ts'
+import { formatTime } from '#/lib/time-formater'
 import {
   createFileRoute,
   Link,
@@ -22,11 +23,28 @@ export const Route = createFileRoute('/chat/$roomId')({
       })
     }
   },
+  loader: async ({ params }) => {
+    try {
+      const protocol = window.location.protocol === 'https' ? 'https' : 'http'
+      const API_URL = import.meta.env.VITE_API_URL
+      const res = await fetch(
+        `${protocol}://${API_URL}/api/rooms/${params.roomId}`,
+        {
+          method: 'GET',
+          credentials: 'include',
+        },
+      )
+      if (!res.ok) {
+        throw Error('NOT_FOUND')
+      }
+      const data = await res.json()
+      return { room: data }
+    } catch {
+      throw Error('NOT_FOUND')
+    }
+  },
   component: RouteComponent,
-  // loader: ({ context }) => {
-  //   const { user } = context
-  //   return { user }
-  // },
+
   pendingComponent: () => {
     return (
       <div className="min-h-screen bg-slate-900 text-slate-50 flex items-center justify-center p-6">
@@ -37,34 +55,31 @@ export const Route = createFileRoute('/chat/$roomId')({
 })
 
 type ChatMessage =
-  | { type: 'chat'; username: string; content: string }
-  | { type: 'system'; content: string }
+  | {
+      type: 'chat'
+      username: string
+      content: string
+      timestamp?: string
+    }
+  | { type: 'system'; content: string; timestamp?: string }
 
 function RouteComponent() {
   const { roomId } = useParams({ from: '/chat/$roomId' })
+  const { room } = Route.useLoaderData()
   const [messages, setMessages] = React.useState<ChatMessage[]>([])
   const [input, setInput] = React.useState('')
   const [username] = React.useState(
     () => localStorage.getItem('username') || 'Anonymouse',
   )
-  // const [hasJoined, setHasJoined] = React.useState(false)
   const [onlineUsers, setOnlineUsers] = React.useState<string[]>([])
   const [connectionStatus, setConnectionStatus] = React.useState<
     'connecting' | 'connected' | 'disconnected' | 'reconnecting'
   >('connecting')
   const [typingUsers, setTypingUsers] = React.useState<string[]>([])
 
-  // available room
-  // const ROOMS = [
-  //   { id: 'general', name: 'General' },
-  //   { id: 'random', name: 'Random' },
-  //   { id: 'gaming', name: 'Gaming' },
-  // ]
-
   const ws = React.useRef<WebSocket | null>(null)
   const reconnectionAttempt = React.useRef(0)
   const shouldReconnect = React.useRef(true)
-  // const hasJoinedRef = React.useRef(false)
   const usernameRef = React.useRef(username)
   const messagesEndRef = React.useRef<HTMLDivElement>(null)
   const router = useRouter()
@@ -90,17 +105,6 @@ function RouteComponent() {
       console.log('WebScoket connected to roomId:', roomId)
       setConnectionStatus('connected')
       reconnectionAttempt.current = 0
-
-      // If user already joined before, re-join automatically
-      // if (hasJoinedRef.current && usernameRef.current) {
-      //   hasJoinedRef.current = true
-      //   socket.send(
-      //     JSON.stringify({
-      //       type: 'join',
-      //       username: usernameRef.current,
-      //     }),
-      //   )
-      // }
     }
 
     socket.onmessage = (event) => {
@@ -174,22 +178,6 @@ function RouteComponent() {
     connect()
   }, [roomId])
 
-  // const joinChat = () => {
-  //   const name = username.trim()
-  //   if (!name || !ws.current) return
-  //
-  //   usernameRef.current = name
-  //   hasJoinedRef.current = true
-  //   setUsername(name)
-  //   setHasJoined(true)
-  //   const joinMsg = {
-  //     type: 'join',
-  //     username: username.trim(),
-  //   }
-  //
-  //   ws.current.send(JSON.stringify(joinMsg))
-  // }
-
   const sendMessage = () => {
     if (
       !input.trim() ||
@@ -233,101 +221,89 @@ function RouteComponent() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-900 flex flex-col">
-      <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur-sm sticky top-0 z-10 ">
-        <div className="mx-auto max-w-2xl px-4 py-2">
-          <div className="flex items-center justify-between">
+    <div className="min-h-screen bg-slate-950 text-white flex flex-col">
+      <header className="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/90 backdrop-blur">
+        <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+          <div className="flex gap-2 items-center">
+            <Link
+              to={'/rooms'}
+              className="text-xs p-1.5 rounded-full bg-slate-800 hover:bg-slate-700"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="lucide lucide-chevron-left preview-icon"
+              >
+                <path d="m15 18-6-6 6-6" />
+              </svg>
+            </Link>
             <div>
-              <h1 className="text-lg font-semibold text-white">Chat Room</h1>
-              <div className="flex items-center gap-2">
-                <p className="text-xs text-slate-400">
-                  Logged in as <span className="font-bold"> {username}</span>
-                </p>
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full ${
-                      connectionStatus === 'connected'
-                        ? 'bg-emerald-500/10 text-emerald-400'
-                        : connectionStatus === 'reconnecting' ||
-                            connectionStatus === 'connecting'
-                          ? 'bg-amber-500/10 text-amber-400'
-                          : 'bg-red-500/10 text-red-400'
-                    }`}
-                  >
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        connectionStatus === 'connected'
-                          ? 'bg-emerald-400'
-                          : connectionStatus === 'reconnecting' ||
-                              connectionStatus === 'connecting'
-                            ? 'bg-amber-400 animate-pulse'
-                            : 'bg-red-400'
-                      }`}
-                    />
-                    {connectionStatus === 'connected' && 'Connected'}
-                    {connectionStatus === 'connecting' && 'Connecting...'}
-                    {connectionStatus === 'reconnecting' && 'Reconnecting...'}
-                    {connectionStatus === 'disconnected' && 'Disconnected'}
-                  </span>
-                </div>
-              </div>
-              {/* <div className="flex gap-2">
-                {ROOMS.map((room) => (
-                  <button
-                    key={room.id}
-                    onClick={() => setRoomId(room.id)}
-                    className={`text-xs px-3 py-1.5 rounded-full transition ${
-                      roomId === room.id
-                        ? 'bg-emerald-500 text-slate-900 font-medium'
-                        : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
-                    }`}
-                  >
-                    {room.name}
-                  </button>
-                ))}
-              </div> */}
+              <h1 className="font-semibold">{room.name}</h1>
+              <p className="text-xs text-slate-500">Room chat</p>
             </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span
+              className={`text-xs px-2.5 py-1 rounded-full ${
+                connectionStatus === 'connected'
+                  ? 'bg-emerald-500/15 text-emerald-400'
+                  : 'bg-amber-500/15 text-amber-400'
+              }`}
+            >
+              {connectionStatus}
+            </span>
+
             <button
-              className="px-2 py-1 rounded-lg bg-red-400 hover:bg-red-400/90 text-white"
               onClick={handleLogout}
+              className="text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700"
             >
               Logout
             </button>
           </div>
         </div>
       </header>
-
+      {/* Online users */}
+      <div className="max-w-3xl mx-auto w-full px-4 pt-3">
+        <div className="text-xs text-slate-400 mb-2">
+          Online ({onlineUsers.length})
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {onlineUsers.map((user) => (
+            <span
+              key={user}
+              className={`text-xs px-2.5 py-1 rounded-full ${
+                user === username
+                  ? 'bg-emerald-500/20 text-emerald-300'
+                  : 'bg-slate-800 text-slate-300'
+              }`}
+            >
+              {user === username ? `${user} (you)` : user}
+            </span>
+          ))}
+        </div>
+      </div>
+      {/* Messages */}
       <main className="flex-1 overflow-y-auto">
-        <div className="max-w-2xl mx-auto px-4 py-6 space-y-4">
+        <div className="max-w-3xl mx-auto px-4 py-4 space-y-3">
           {messages.length === 0 && (
-            <div className="text-center text-slate-500 py-12">
-              No message yet. Say hello!
+            <div className="text-center text-slate-500 py-16">
+              No messages yet. Say hello 👋
             </div>
           )}
-          <div className="mb-4 px-1">
-            <div className="text-xs font-medium text-slate-400 mb-2">
-              Online ({onlineUsers.length})
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {onlineUsers.map((user) => (
-                <span
-                  key={user}
-                  className={`text-xs px-2.5 py-1 rounded-full ${
-                    user === username
-                      ? 'bg-emerald-500/20 text-emerald-400'
-                      : 'bg-slate-800 text-slate-300'
-                  }`}
-                >
-                  {user === username ? `${user} (you)` : user}
-                </span>
-              ))}
-            </div>
-          </div>
+
           {messages.map((msg, i) => {
             if (msg.type === 'system') {
               return (
-                <div key={i} className="flex justify-center my-3">
-                  <span className="text-xs text-slate-500 bg-slate-800/60 px-3 py-1 rounded-full">
+                <div key={i} className="flex justify-center">
+                  <span className="text-[11px] text-slate-500 bg-slate-900 border border-slate-800 px-3 py-1 rounded-full">
                     {msg.content}
                   </span>
                 </div>
@@ -335,31 +311,46 @@ function RouteComponent() {
             }
 
             const isMe = msg.username === username
+
             return (
               <div
                 key={i}
                 className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}
               >
                 <div
-                  className={`max-w-[80%] rounded-2xl px-4 py-2.5 ${
+                  className={`max-w-[78%] px-3.5 py-2.5 rounded-2xl shadow-sm ${
                     isMe
-                      ? 'bg-emerald-500 text-slate-900 rounded-br-md'
+                      ? 'bg-emerald-500 text-slate-950 rounded-br-md'
                       : 'bg-slate-800 text-slate-100 rounded-bl-md'
                   }`}
                 >
                   {!isMe && (
-                    <div className="text-xs font-medium text-emerald-400 mb-1">
+                    <div className="text-[11px] font-medium text-emerald-300 mb-1">
                       {msg.username}
                     </div>
                   )}
-                  <p className="text-sm leading-relaxed">{msg.content}</p>
+
+                  <p className="text-sm leading-relaxed whitespace-pre-wrap wrap-break-words">
+                    {msg.content}
+                  </p>
+
+                  <div
+                    className={`text-[10px] mt-1 text-right ${
+                      isMe ? 'text-slate-900/60' : 'text-slate-400'
+                    }`}
+                  >
+                    {formatTime(msg.timestamp)}
+                  </div>
                 </div>
               </div>
             )
+
+            return null
           })}
+
           <div ref={messagesEndRef} />
         </div>
-      </main>
+      </main>{' '}
       <div className="max-w-2xl mx-auto px-4 py-4">
         {typingUsers.length > 0 && (
           <div className="text-xs text-slate-400 mb-2 px-1 animate-pulse">
@@ -369,37 +360,38 @@ function RouteComponent() {
           </div>
         )}
       </div>
-      <footer className="border-t sticky bottom-0 border-slate-800 bg-slate-900/80 backdrop-blur-sm">
-        <div className="max-w-2xl mx-auto px-4 py-4">
-          <div className="flex gap-3">
+      {/* Footer input */}
+      <footer className="sticky bottom-0 border-t border-slate-800 bg-slate-950/95 backdrop-blur">
+        <div className="max-w-3xl mx-auto px-4 py-3">
+          {typingUsers.length > 0 && (
+            <div className="text-xs text-slate-400 mb-2 animate-pulse">
+              {typingUsers.length === 1
+                ? `${typingUsers[0]} is typing...`
+                : `${typingUsers.join(', ')} are typing...`}
+            </div>
+          )}
+
+          <div className="flex gap-2">
             <input
               value={input}
               onChange={(e) => {
                 setInput(e.target.value)
                 handleTyping()
               }}
-              placeholder="type a message"
-              className="flex-1 px-4 py-3 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 transition"
               onKeyDown={(e) => e.key === 'Enter' && sendMessage()}
+              placeholder="Type a message..."
+              className="flex-1 px-4 py-3 rounded-xl bg-slate-900 border border-slate-700 text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
             />
             <button
               onClick={sendMessage}
               disabled={!input.trim() || connectionStatus !== 'connected'}
-              className="px-5 py-3 bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-700 disabled:text-slate-500 text-slate-900 font-semibold rounded-xl transition-all duration-200"
+              className="px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-semibold"
             >
               Send
             </button>
           </div>
-          <div className="mt-3 text-center">
-            <Link
-              to="/"
-              className="text-xs text-slate-500 hover:text-slate-400 transition"
-            >
-              ← Leave chat
-            </Link>
-          </div>
         </div>
-      </footer>
+      </footer>{' '}
     </div>
   )
 }

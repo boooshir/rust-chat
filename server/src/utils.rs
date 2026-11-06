@@ -4,6 +4,7 @@ use crate::{
     message::ServerMessage,
     state::{AppState, Room},
 };
+use chrono::Utc;
 use tokio::sync::broadcast;
 
 pub async fn get_or_create_room(state: &AppState, room_id: &str) -> broadcast::Sender<String> {
@@ -36,12 +37,12 @@ pub async fn save_message(state: &AppState, room_id: &str, message_json: &str) {
     // keep only last 50 messages per room in DB
     let _ = sqlx::query(
         r#"
-        DELETE FROM messages 
+        DELETE FROM messages
         WHERE room_id = ?
             AND id NOT IN (
                 SELECT id FROM messages
                 WHERE room_id = ?
-                ORDER BY id DESC 
+                ORDER BY id DESC
                 LIMIT 50
             )
         "#,
@@ -62,6 +63,16 @@ pub async fn save_message(state: &AppState, room_id: &str, message_json: &str) {
             room.messages.drain(0..excess);
         }
     }
+
+    // 3. Delete messages older than 7 days (all rooms)
+    let _ = sqlx::query(
+        r#"
+        DELETE FROM messages
+        WHERE created_at < datetime('now','-7 days')
+        "#,
+    )
+    .execute(&state.db)
+    .await;
 }
 
 pub async fn broadcast_online_users(
@@ -87,4 +98,8 @@ pub async fn broadcast_online_users(
     if let Ok(json) = serde_json::to_string(&msg) {
         let _ = tx.send(json);
     }
+}
+
+pub fn now_timestamp() -> String {
+    Utc::now().to_rfc3339()
 }

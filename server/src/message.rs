@@ -17,10 +17,14 @@ pub enum ClientMessage {
 #[serde(tag = "type")]
 pub enum ServerMessage {
     #[serde(rename = "chat")]
-    Chat { username: String, content: String },
+    Chat {
+        username: String,
+        content: String,
+        timestamp: String,
+    },
 
     #[serde(rename = "system")]
-    System { content: String },
+    System { content: String, timestamp: String },
 
     #[serde(rename = "online_users")]
     OnlineUsers { users: Vec<String> },
