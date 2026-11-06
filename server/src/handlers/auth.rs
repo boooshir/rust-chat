@@ -46,7 +46,6 @@ pub async fn register(
 ) -> Result<Json<AuthResponse>, StatusCode> {
     let username = payload.username.trim().to_string();
     let password = payload.password.trim().to_string();
-
     if username.is_empty() || password.len() < 4 {
         return Err(StatusCode::BAD_REQUEST);
     }

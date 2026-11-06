@@ -247,6 +247,12 @@ function RouteComponent() {
             <div>
               <h1 className="font-semibold">{room.name}</h1>
               <p className="text-xs text-slate-500">Room chat</p>
+              <p className="text-xs text-slate-400">
+                Invite:{' '}
+                <span className="font-mono text-emerald-400">
+                  {room.invite_code}
+                </span>
+              </p>
             </div>
           </div>
 
