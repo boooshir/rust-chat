@@ -102,6 +102,7 @@ async fn ws_handler(
     };
 
     let username = claims.username;
+    let user_id = claims.user_id;
 
     let is_member = sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM room_members WHERE room_id = ? AND user_id = ?",
@@ -115,5 +116,5 @@ async fn ws_handler(
     if !is_member {
         return (StatusCode::FORBIDDEN, "Not a member of this room").into_response();
     }
-    ws.on_upgrade(move |socket| handle_socket(socket, state, room_id, username))
+    ws.on_upgrade(move |socket| handle_socket(socket, state, room_id, user_id, username))
 }

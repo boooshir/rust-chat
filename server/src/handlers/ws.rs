@@ -12,6 +12,7 @@ pub async fn handle_socket(
     socket: WebSocket,
     state: Arc<AppState>,
     room_id: String,
+    user_id: i64,
     username: String,
 ) {
     let (mut sender, mut receiver) = socket.split();
@@ -32,9 +33,10 @@ pub async fn handle_socket(
 
     // Send message history only to this client
     {
-        let rows = sqlx::query_as::<_, (String,)>(
+        let rows = sqlx::query_as::<_, (String, String, String, String, Option<String>, i64)>(
             r#"
-            SELECT message_json FROM messages
+            SELECT id, username, content, created_at, updated_at, is_deleted
+            FROM messages
             WHERE room_id = ?
             ORDER BY id ASC
             LIMIT 50
@@ -45,9 +47,24 @@ pub async fn handle_socket(
         .await
         .unwrap_or_default();
 
-        for (msg,) in rows {
-            if sender.send(Message::Text(msg.into())).await.is_err() {
-                return;
+        for (id, username, content, created_at, updated_at, is_deleted) in rows {
+            if is_deleted == 1 {
+                let msg = ServerMessage::MessageDeleted { id };
+                if let Ok(json) = serde_json::to_string(&msg) {
+                    let _ = sender.send(Message::Text(json.into())).await;
+                }
+                continue;
+            }
+            let chat_msg = ServerMessage::Chat {
+                id,
+                username,
+                content,
+                timestamp: updated_at.clone().unwrap_or(created_at),
+                edited: updated_at.is_some(),
+            };
+
+            if let Ok(json) = serde_json::to_string(&chat_msg) {
+                let _ = sender.send(Message::Text(json.into())).await;
             }
         }
     }
@@ -89,14 +106,41 @@ pub async fn handle_socket(
                 if let Ok(client_msg) = serde_json::from_str::<ClientMessage>(&text) {
                     match client_msg {
                         ClientMessage::Chat { content } => {
-                            let chat_msg = ServerMessage::Chat {
-                                username: username.clone(),
-                                content,
-                                timestamp: now_timestamp(),
-                            };
-                            if let Ok(json) = serde_json::to_string(&chat_msg) {
-                                let _ = tx.send(json.clone());
-                                save_message(&state, &room_id, &json).await;
+                            let timestamp = now_timestamp();
+                            let result = sqlx::query(
+                                   r#"INSERT INTO messages (room_id, user_id, username, content, created_at) VALUES (?,?,?,?,?)"#,
+                               )
+                               .bind(&room_id)
+                               .bind(user_id)
+                               .bind(&username)
+                               .bind(&content)
+                               .bind(&timestamp)
+                               .execute(&state.db)
+                               .await;
+                            match result {
+                                Ok(result) => {
+                                    let message_id = result.last_insert_rowid();
+                                    let chat_msg = ServerMessage::Chat {
+                                        id: message_id.to_string(),
+                                        username: username.clone(),
+                                        content: content.clone(),
+                                        timestamp: now_timestamp(),
+                                        edited: false,
+                                    };
+                                    if let Ok(json) = serde_json::to_string(&chat_msg) {
+                                        let _ = tx.send(json);
+                                    }
+                                }
+                                Err(err) => {
+                                    eprint!("Failed to save message: {err}");
+                                    let error_msg = ServerMessage::Error {
+                                        content: "Failed to send message".to_string(),
+                                    };
+
+                                    if let Ok(json) = serde_json::to_string(&error_msg) {
+                                        let _ = tx.send(json);
+                                    }
+                                }
                             }
                         }
                         ClientMessage::Typing {} => {
@@ -106,6 +150,64 @@ pub async fn handle_socket(
 
                             if let Ok(json) = serde_json::to_string(&typing_msg) {
                                 let _ = tx.send(json);
+                            }
+                        }
+                        ClientMessage::EditMessage { id, content } => {
+                            let content = content.trim().to_string();
+                            if content.is_empty() {
+                                return;
+                            }
+                            // only owner can edit
+                            let result = sqlx::query(
+                                r#"
+                                UPDATE messages
+                                SET content = ?, updated_at = ?, is_deleted = 0
+                                WHERE id = ? AND room_id = ? AND user_id = ? AND is deleted = 0
+                                "#,
+                            )
+                            .bind(&content)
+                            .bind(now_timestamp())
+                            .bind(&id)
+                            .bind(&room_id)
+                            .bind(user_id)
+                            .execute(&state.db)
+                            .await;
+
+                            if let Ok(res) = result {
+                                if res.rows_affected() == 1 {
+                                    let msg = ServerMessage::MessageUpdated {
+                                        id,
+                                        content,
+                                        timestamp: now_timestamp(),
+                                    };
+                                    if let Ok(json) = serde_json::to_string(&msg) {
+                                        let _ = tx.send(json);
+                                    }
+                                };
+                            }
+                        }
+                        ClientMessage::DeleteMessage { id } => {
+                            let result = sqlx::query(
+                                r#"
+                                UPDATE messages
+                                SET is_deleted = 1, content = '', updated_at = ?
+                                WHERE id = ? AND room_id = ? AND user_id = ? AND is_deleted = 0
+                                "#,
+                            )
+                            .bind(now_timestamp())
+                            .bind(&id)
+                            .bind(&room_id)
+                            .bind(user_id)
+                            .execute(&state.db)
+                            .await;
+
+                            if let Ok(res) = result {
+                                if res.rows_affected() == 1 {
+                                    let msg = ServerMessage::MessageDeleted { id };
+                                    if let Ok(json) = serde_json::to_string(&msg) {
+                                        let _ = tx.send(json);
+                                    }
+                                }
                             }
                         }
                         _ => {}
