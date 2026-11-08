@@ -8,6 +8,7 @@ import {
   useRouter,
 } from '@tanstack/react-router'
 import React from 'react'
+import { toast } from 'react-hot-toast'
 
 export const Route = createFileRoute('/chat/$roomId')({
   beforeLoad: async ({ location }) => {
@@ -88,6 +89,10 @@ function RouteComponent() {
   >('connecting')
   const [typingUsers, setTypingUsers] = React.useState<string[]>([])
 
+  // start editing
+  const [editingId, setEditingId] = React.useState<string | null>(null)
+  const [editingText, setEditingText] = React.useState('')
+
   const ws = React.useRef<WebSocket | null>(null)
   const reconnectionAttempt = React.useRef(0)
   const shouldReconnect = React.useRef(true)
@@ -143,9 +148,11 @@ function RouteComponent() {
         }
 
         if (msg.type === 'message_updated') {
+          const updatedId = String(msg.id)
+          console.log('message : ', msg)
           setMessages((prev) =>
             prev.map((m) =>
-              m.type === 'chat' && m.id === msg.id
+              m.type === 'chat' && m.id === updatedId
                 ? {
                     ...m,
                     content: msg.content,
@@ -159,9 +166,10 @@ function RouteComponent() {
         }
 
         if (msg.type === 'message_deleted') {
+          const deletedId = String(msg.id)
           setMessages((prev) =>
             prev.map((m) =>
-              m.type === 'chat' && m.id === msg.id
+              m.type === 'chat' && m.id === deletedId
                 ? { ...m, content: 'This message was deleted', edited: false }
                 : m,
             ),
@@ -169,16 +177,33 @@ function RouteComponent() {
           return
         }
 
-        if (msg.type === 'chat' || msg.type === 'system') {
+        if (msg.type === 'chat') {
+          const incoming = {
+            ...msg,
+            type: 'chat' as const,
+            id: String(msg.id),
+            username: String(msg.username),
+            content: String(msg.content),
+            timestamp: String(msg.timestamp),
+            edited: Boolean(msg.edited),
+          }
+
           setMessages((prev) => {
-            if (
-              msg.type === 'chat' &&
-              prev.some((m) => m.type === 'chat' && m.id === msg.id)
-            ) {
+            if (prev.some((m) => m.type === 'chat' && m.id === incoming.id)) {
               return prev
             }
-            return [...prev, msg]
+            return [...prev, incoming]
           })
+          return
+        }
+
+        if (msg.type === 'system') {
+          setMessages((prev) => [...prev, msg])
+          return
+        }
+        if (msg.type === 'error') {
+          toast.error(msg.content || 'Somethink went wrong')
+          return
         }
       } catch (e) {
         console.log('Failed to parse message', e)
@@ -254,24 +279,25 @@ function RouteComponent() {
       }),
     )
   }
-
-  const [editingId, setEditingId] = React.useState<string | null>(null)
-  const [editingText, setEditingText] = React.useState('')
+  const editingIdRef = React.useRef<string | null>(null)
 
   const startEdit = (msg: Extract<ChatMessage, { type: 'chat' }>) => {
-    setEditingId(msg.id)
+    const id = msg.id
+    editingIdRef.current = id
+    setEditingId(id)
     setEditingText(msg.content)
   }
 
   const submitEdit = () => {
-    if (!editingId || !editingText.trim() || !ws.current) return
+    if (!editingText.trim() || !ws.current) return
+    if (ws.current.readyState !== WebSocket.OPEN) return
 
     const payload: ClientEvent = {
       type: 'edit_message',
-      id: editingId,
+      id: String(editingId),
       content: editingText.trim(),
     }
-
+    console.log('Sending edit payload:', payload)
     ws.current.send(JSON.stringify(payload))
     setEditingId(null)
     setEditingText('')
@@ -301,7 +327,7 @@ function RouteComponent() {
       router.navigate({ to: '/login' })
     }
   }
-
+  // console.log(messages.filter((m) => m.type === 'chat'))
   return (
     <div className="min-h-screen bg-slate-950 text-white flex flex-col">
       <header className="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/90 backdrop-blur">
@@ -390,7 +416,7 @@ function RouteComponent() {
           {messages.map((msg, i) => {
             if (msg.type === 'system') {
               return (
-                <div key={i} className="flex justify-center">
+                <div key={`system-${i}`} className="flex justify-center">
                   <span className="text-[11px] text-slate-500 bg-slate-900 border border-slate-800 px-3 py-1 rounded-full">
                     {msg.content}
                   </span>
@@ -400,6 +426,7 @@ function RouteComponent() {
 
             return (
               <div
+                key={msg.id}
                 className={`flex ${msg.username === username ? 'justify-end' : 'justify-start'}`}
               >
                 <div className="max-w-[80%] rounded-2xl px-4 py-2.5 bg-slate-800">
@@ -415,10 +442,29 @@ function RouteComponent() {
                         value={editingText}
                         onChange={(e) => setEditingText(e.target.value)}
                         className="w-full px-2 py-1 rounded bg-slate-900 text-sm"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            submitEdit()
+                          }
+                          if (e.key === 'Escape') {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            setEditingId(null)
+                            setEditingText('')
+                          }
+                        }}
+                        autoFocus
                       />
                       <div className="flex gap-2 text-xs">
                         <button onClick={submitEdit}>Save</button>
-                        <button onClick={() => setEditingId(null)}>
+                        <button
+                          onClick={() => {
+                            setEditingId(null)
+                            setEditingText('')
+                          }}
+                        >
                           Cancel
                         </button>
                       </div>
@@ -437,7 +483,9 @@ function RouteComponent() {
                         msg.content !== 'This message was deleted' && (
                           <div className="flex gap-2 mt-1 text-[10px]">
                             <button onClick={() => startEdit(msg)}>Edit</button>
-                            <button onClick={() => deleteMessage(msg.id)}>
+                            <button
+                              onClick={() => deleteMessage(String(msg.id))}
+                            >
                               Delete
                             </button>
                           </div>
@@ -447,8 +495,6 @@ function RouteComponent() {
                 </div>
               </div>
             )
-
-            return null
           })}
 
           <div ref={messagesEndRef} />

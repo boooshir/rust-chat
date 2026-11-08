@@ -49,7 +49,7 @@ pub async fn handle_socket(
 
         for (id, username, content, created_at, updated_at, is_deleted) in rows {
             if is_deleted == 1 {
-                let msg = ServerMessage::MessageDeleted { id };
+                let msg = ServerMessage::MessageDeleted { id: id.to_string() };
                 if let Ok(json) = serde_json::to_string(&msg) {
                     let _ = sender.send(Message::Text(json.into())).await;
                 }
@@ -181,6 +181,11 @@ pub async fn handle_socket(
                             }
                         }
                         ClientMessage::EditMessage { id, content } => {
+                            let Ok(message_id) = id.parse::<i64>() else {
+                                eprintln!("Invalid message id: {id}");
+                                return;
+                            };
+                            println!("input id : {}", id);
                             let content = content.trim().to_string();
                             if content.is_empty() {
                                 return;
@@ -190,31 +195,41 @@ pub async fn handle_socket(
                                 r#"
                                 UPDATE messages
                                 SET content = ?, updated_at = ?, is_deleted = 0
-                                WHERE id = ? AND room_id = ? AND user_id = ? AND is deleted = 0
+                                WHERE id = ? AND room_id = ? AND user_id = ? AND is_deleted = 0
                                 "#,
                             )
                             .bind(&content)
                             .bind(now_timestamp())
-                            .bind(&id)
+                            .bind(&message_id)
                             .bind(&room_id)
                             .bind(user_id)
                             .execute(&state.db)
                             .await;
 
-                            if let Ok(res) = result {
-                                if res.rows_affected() == 1 {
+                            match result {
+                                Ok(res) if res.rows_affected() == 1 => {
                                     let msg = ServerMessage::MessageUpdated {
-                                        id,
+                                        id: message_id.to_string(), // send string back to client
                                         content,
                                         timestamp: now_timestamp(),
                                     };
                                     if let Ok(json) = serde_json::to_string(&msg) {
                                         let _ = tx.send(json);
                                     }
-                                };
+                                }
+                                Ok(_) => {
+                                    eprintln!("Edit ignored (not owner or not found)");
+                                }
+                                Err(err) => {
+                                    eprintln!("Edit failed: {err}");
+                                }
                             }
                         }
                         ClientMessage::DeleteMessage { id } => {
+                            let Ok(message_id) = id.parse::<i64>() else {
+                                eprintln!("Invalid message id: {id}");
+                                return;
+                            };
                             let result = sqlx::query(
                                 r#"
                                 UPDATE messages
@@ -223,16 +238,32 @@ pub async fn handle_socket(
                                 "#,
                             )
                             .bind(now_timestamp())
-                            .bind(&id)
+                            .bind(&message_id)
                             .bind(&room_id)
                             .bind(user_id)
                             .execute(&state.db)
                             .await;
 
-                            if let Ok(res) = result {
-                                if res.rows_affected() == 1 {
-                                    let msg = ServerMessage::MessageDeleted { id };
-                                    if let Ok(json) = serde_json::to_string(&msg) {
+                            match result {
+                                Ok(result) => {
+                                    if result.rows_affected() == 1 {
+                                        let msg = ServerMessage::MessageDeleted {
+                                            id: message_id.to_string(),
+                                        };
+                                        if let Ok(json) = serde_json::to_string(&msg) {
+                                            let _ = tx.send(json);
+                                        }
+                                    }
+                                }
+                                Err(err) => {
+                                    // log it to the server
+                                    eprint!("Failed to save edit message: {err}");
+                                    // tell this room
+                                    let error_msg = ServerMessage::Error {
+                                        content: "Failed to edit message".to_string(),
+                                    };
+
+                                    if let Ok(json) = serde_json::to_string(&error_msg) {
                                         let _ = tx.send(json);
                                     }
                                 }
