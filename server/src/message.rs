@@ -13,10 +13,10 @@ pub enum ClientMessage {
     Typing {},
 
     #[serde(rename = "edit_message")]
-    EditMessage { id: String, content: String },
+    EditMessage { id: i64, content: String },
 
     #[serde(rename = "delete_message")]
-    DeleteMessage { id: String },
+    DeleteMessage { id: i64 },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -24,7 +24,7 @@ pub enum ClientMessage {
 pub enum ServerMessage {
     #[serde(rename = "chat")]
     Chat {
-        id: String,
+        id: i64,
         username: String,
         content: String,
         timestamp: String,
@@ -42,13 +42,13 @@ pub enum ServerMessage {
 
     #[serde(rename = "message_updated")]
     MessageUpdated {
-        id: String,
+        id: i64,
         content: String,
         timestamp: String,
     },
 
     #[serde(rename = "message_deleted")]
-    MessageDeleted { id: String },
+    MessageDeleted { id: i64 },
 
     #[serde(rename = "error")]
     Error { content: String },

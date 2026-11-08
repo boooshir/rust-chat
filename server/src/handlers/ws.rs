@@ -5,7 +5,7 @@ use std::sync::Arc;
 use crate::{
     message::{ClientMessage, ServerMessage},
     state::AppState,
-    utils::{broadcast_online_users, get_or_create_room, now_timestamp, save_message},
+    utils::{broadcast_online_users, get_or_create_room, now_timestamp},
 };
 
 pub async fn handle_socket(
@@ -33,7 +33,7 @@ pub async fn handle_socket(
 
     // Send message history only to this client
     {
-        let rows = sqlx::query_as::<_, (String, String, String, String, Option<String>, i64)>(
+        let rows = sqlx::query_as::<_, (i64, String, String, String, Option<String>, i64)>(
             r#"
             SELECT id, username, content, created_at, updated_at, is_deleted
             FROM messages
@@ -120,8 +120,36 @@ pub async fn handle_socket(
                             match result {
                                 Ok(result) => {
                                     let message_id = result.last_insert_rowid();
+                                    // Keep only last 50 messages in this room
+                                    let _ = sqlx::query(
+                                        r#"
+                                        DELETE FROM messages
+                                        WHERE room_id = ?
+                                            AND id NOT IN (
+                                                SELECT id FROM messages
+                                                WHERE room_id = ?
+                                                ORDER BY id DESC
+                                                LIMIT 50
+                                            )
+                                        "#,
+                                    )
+                                    .bind(&room_id)
+                                    .bind(&room_id)
+                                    .execute(&state.db)
+                                    .await;
+
+                                    // Optional: delete messages older than 7 days
+                                    let _ = sqlx::query(
+                                        r#"
+                                        DELETE FROM messages
+                                        WHERE created_at < datetime('now', '-7 days')
+                                        "#,
+                                    )
+                                    .execute(&state.db)
+                                    .await;
+
                                     let chat_msg = ServerMessage::Chat {
-                                        id: message_id.to_string(),
+                                        id: message_id,
                                         username: username.clone(),
                                         content: content.clone(),
                                         timestamp: now_timestamp(),

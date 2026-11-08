@@ -5,7 +5,6 @@ use tokio::sync::{Mutex, broadcast};
 pub struct Room {
     pub tx: broadcast::Sender<String>,
     pub online_users: HashSet<String>,
-    pub messages: Vec<String>,
 }
 
 pub struct AppState {

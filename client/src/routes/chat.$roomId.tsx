@@ -57,12 +57,23 @@ export const Route = createFileRoute('/chat/$roomId')({
 type ChatMessage =
   | {
       type: 'chat'
+      id: string
       username: string
+      content: string
+      timestamp: string
+      edited?: boolean
+    }
+  | {
+      type: 'system'
       content: string
       timestamp?: string
     }
-  | { type: 'system'; content: string; timestamp?: string }
 
+type ClientEvent =
+  | { type: 'chat'; content: string }
+  | { type: 'typing' }
+  | { type: 'edit_message'; id: string; content: string }
+  | { type: 'delete_message'; id: string }
 function RouteComponent() {
   const { roomId } = useParams({ from: '/chat/$roomId' })
   const { room } = Route.useLoaderData()
@@ -93,7 +104,7 @@ function RouteComponent() {
       ws.current.close()
     }
 
-    const wsProtocol = window.location.protocol === 'https' ? 'wss:' : 'ws:'
+    const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
     const wsHost = window.location.hostname
     const socket = new WebSocket(`${wsProtocol}//${wsHost}:3001/ws/${roomId}`)
 
@@ -115,6 +126,7 @@ function RouteComponent() {
           setOnlineUsers(msg.users)
           return
         }
+
         if (msg.type === 'typing') {
           // don't show own typing
 
@@ -129,7 +141,45 @@ function RouteComponent() {
           }, 2500)
           return
         }
-        setMessages((prev) => [...prev, msg])
+
+        if (msg.type === 'message_updated') {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.type === 'chat' && m.id === msg.id
+                ? {
+                    ...m,
+                    content: msg.content,
+                    timestamp: msg.timestamp,
+                    edited: true,
+                  }
+                : m,
+            ),
+          )
+          return
+        }
+
+        if (msg.type === 'message_deleted') {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.type === 'chat' && m.id === msg.id
+                ? { ...m, content: 'This message was deleted', edited: false }
+                : m,
+            ),
+          )
+          return
+        }
+
+        if (msg.type === 'chat' || msg.type === 'system') {
+          setMessages((prev) => {
+            if (
+              msg.type === 'chat' &&
+              prev.some((m) => m.type === 'chat' && m.id === msg.id)
+            ) {
+              return prev
+            }
+            return [...prev, msg]
+          })
+        }
       } catch (e) {
         console.log('Failed to parse message', e)
       }
@@ -186,9 +236,8 @@ function RouteComponent() {
     )
       return
 
-    const message: ChatMessage = {
+    const message: ClientEvent = {
       type: 'chat',
-      username,
       content: input.trim(),
     }
 
@@ -204,6 +253,39 @@ function RouteComponent() {
         type: 'typing',
       }),
     )
+  }
+
+  const [editingId, setEditingId] = React.useState<string | null>(null)
+  const [editingText, setEditingText] = React.useState('')
+
+  const startEdit = (msg: Extract<ChatMessage, { type: 'chat' }>) => {
+    setEditingId(msg.id)
+    setEditingText(msg.content)
+  }
+
+  const submitEdit = () => {
+    if (!editingId || !editingText.trim() || !ws.current) return
+
+    const payload: ClientEvent = {
+      type: 'edit_message',
+      id: editingId,
+      content: editingText.trim(),
+    }
+
+    ws.current.send(JSON.stringify(payload))
+    setEditingId(null)
+    setEditingText('')
+  }
+
+  const deleteMessage = (id: string) => {
+    if (!ws.current) return
+
+    const payload: ClientEvent = {
+      type: 'delete_message',
+      id,
+    }
+
+    ws.current.send(JSON.stringify(payload))
   }
 
   const handleLogout = async () => {
@@ -316,37 +398,52 @@ function RouteComponent() {
               )
             }
 
-            const isMe = msg.username === username
-
             return (
               <div
-                key={i}
-                className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}
+                className={`flex ${msg.username === username ? 'justify-end' : 'justify-start'}`}
               >
-                <div
-                  className={`max-w-[78%] px-3.5 py-2.5 rounded-2xl shadow-sm ${
-                    isMe
-                      ? 'bg-emerald-500 text-slate-950 rounded-br-md'
-                      : 'bg-slate-800 text-slate-100 rounded-bl-md'
-                  }`}
-                >
-                  {!isMe && (
-                    <div className="text-[11px] font-medium text-emerald-300 mb-1">
+                <div className="max-w-[80%] rounded-2xl px-4 py-2.5 bg-slate-800">
+                  {msg.username !== username && (
+                    <div className="text-xs text-emerald-400 mb-1">
                       {msg.username}
                     </div>
                   )}
 
-                  <p className="text-sm leading-relaxed whitespace-pre-wrap wrap-break-words">
-                    {msg.content}
-                  </p>
+                  {editingId === msg.id ? (
+                    <div className="space-y-2">
+                      <input
+                        value={editingText}
+                        onChange={(e) => setEditingText(e.target.value)}
+                        className="w-full px-2 py-1 rounded bg-slate-900 text-sm"
+                      />
+                      <div className="flex gap-2 text-xs">
+                        <button onClick={submitEdit}>Save</button>
+                        <button onClick={() => setEditingId(null)}>
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <p className="text-sm whitespace-pre-wrap wrap-break-words">
+                        {msg.content}
+                      </p>
+                      <div className="text-[10px] mt-1 opacity-70 text-right">
+                        {msg.edited ? 'edited · ' : ''}
+                        {formatTime(msg.timestamp)}
+                      </div>
 
-                  <div
-                    className={`text-[10px] mt-1 text-right ${
-                      isMe ? 'text-slate-900/60' : 'text-slate-400'
-                    }`}
-                  >
-                    {formatTime(msg.timestamp)}
-                  </div>
+                      {msg.username === username &&
+                        msg.content !== 'This message was deleted' && (
+                          <div className="flex gap-2 mt-1 text-[10px]">
+                            <button onClick={() => startEdit(msg)}>Edit</button>
+                            <button onClick={() => deleteMessage(msg.id)}>
+                              Delete
+                            </button>
+                          </div>
+                        )}
+                    </>
+                  )}
                 </div>
               </div>
             )
