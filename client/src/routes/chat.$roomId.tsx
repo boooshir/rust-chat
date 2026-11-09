@@ -149,7 +149,6 @@ function RouteComponent() {
 
         if (msg.type === 'message_updated') {
           const updatedId = String(msg.id)
-          console.log('message : ', msg)
           setMessages((prev) =>
             prev.map((m) =>
               m.type === 'chat' && m.id === updatedId
@@ -297,7 +296,6 @@ function RouteComponent() {
       id: String(editingId),
       content: editingText.trim(),
     }
-    console.log('Sending edit payload:', payload)
     ws.current.send(JSON.stringify(payload))
     setEditingId(null)
     setEditingText('')

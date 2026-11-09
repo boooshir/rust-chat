@@ -185,7 +185,6 @@ pub async fn handle_socket(
                                 eprintln!("Invalid message id: {id}");
                                 return;
                             };
-                            println!("input id : {}", id);
                             let content = content.trim().to_string();
                             if content.is_empty() {
                                 return;

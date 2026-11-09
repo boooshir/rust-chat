@@ -1,5 +1,4 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { toast } from 'react-hot-toast'
 
 export const Route = createFileRoute('/')({ component: Home })
 
