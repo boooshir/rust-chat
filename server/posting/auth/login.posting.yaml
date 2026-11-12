@@ -1,0 +1,10 @@
+name: login
+method: POST
+url: http://localhost:3001/api/login
+body:
+  content: |-
+    {
+      "username":"koi",
+      "password":"1234"
+    }
+  content_type: application/json
