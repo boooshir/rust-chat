@@ -1,0 +1,48 @@
+services:
+  frontend:
+    build:
+      context: "./client"
+      dockerfile: Dockerfile
+      args:
+         VITE_WS_TOKEN: "secret_ws_token"
+    volumes:
+      - frontend_dist:/app/dist
+
+  caddy: 
+    image: caddy:2-alpine
+    ports:
+      - "8080:80"
+      - "443:443"
+    environment: 
+      DOMAIN: ${DOMAIN}
+    volumes: 
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro 
+      - frontend_dist:/srv:ro 
+      - caddy_data:/data
+      - caddy_config:/config 
+    depends_on:
+      - frontend
+      - backend
+   
+  backend:
+    build: ./server
+    container_name: rust-chat-backend
+    env_file: 
+      - .env
+    environment: 
+      HOST: ${HOST}
+      PORT: ${PORT}
+      RUST_ENV: ${RUST_ENV} 
+      DATABASE_URL: ${DATABASE_URL}
+      JWT_SECRET: ${JWT_SECRET}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN}
+    volumes:
+      - chat_data:/data 
+    ports:
+      - "3001:3001"
+
+volumes:
+  frontend_dist:
+  chat_data:
+  caddy_data:
+  caddy_config:

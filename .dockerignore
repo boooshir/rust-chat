@@ -1,0 +1,17 @@
+# Rust build artifacts
+server/target/
+
+# Frontend dependencies & build output
+client/node_modules/
+client/dist/
+
+# Git and editor files
+.git/
+.gitignore
+client/.vscode/
+
+# Local databases & env files
+*.db
+*.db-shm
+*.db-wal
+.env
