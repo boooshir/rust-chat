@@ -3,3 +3,4 @@ server/chat.db
 server/.env
 server/posting/local.env
 .env
+caddy-root.crt
