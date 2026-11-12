@@ -9,6 +9,7 @@ use axum::{
 };
 use axum_extra::extract::{CookieJar, cookie::Cookie};
 use bcrypt::{DEFAULT_COST, hash, verify};
+use cookie::SameSite;
 use serde::{Deserialize, Serialize};
 use time::Duration as TimeDuration;
 
@@ -30,14 +31,20 @@ pub struct AuthResponse {
     pub message: String,
 }
 
-fn create_auth_cookie(token: &str) -> Cookie<'static> {
-    Cookie::build(("token", token.to_string()))
+fn create_auth_cookie(token: &str, is_prod: bool) -> Cookie<'static> {
+    let mut cookie = Cookie::build(("token", token.to_string()))
         .http_only(true)
         .secure(false)
-        .same_site(cookie::SameSite::Lax)
+        .same_site(SameSite::Lax)
         .path("/")
-        .max_age(TimeDuration::hours(24))
-        .into()
+        .max_age(TimeDuration::hours(24));
+
+    if is_prod {
+        cookie = cookie.secure(true).same_site(SameSite::None);
+    } else {
+        cookie = cookie.secure(false).same_site(SameSite::Lax);
+    }
+    cookie.into()
 }
 
 pub async fn register(
@@ -101,7 +108,11 @@ pub async fn login(
     let token = create_jwt(user_id, &username, &state.jwt_secret)
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
-    let cookie = create_auth_cookie(&token);
+    let is_prod = std::env::var("RUST_ENV")
+        .map(|v| v == "production")
+        .unwrap_or(false);
+    println!("is production : {}", is_prod);
+    let cookie = create_auth_cookie(&token, true);
 
     let mut response = Json(AuthResponse {
         username: username.clone(),

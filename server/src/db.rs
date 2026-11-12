@@ -1,9 +1,21 @@
+use std::env;
+
 use sqlx::{SqlitePool, sqlite::SqlitePoolOptions};
 
 pub async fn create_pool() -> SqlitePool {
+    let database_url =
+        env::var("DATABASE_URL").unwrap_or_else(|_| "sqlite:chat.db?mode=rwc".to_string());
+
+    if let Some(path) = database_url.strip_prefix("sqlite:") {
+        let path = path.split('?').next().unwrap_or(path);
+        if let Some(parent) = std::path::Path::new(path).parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+    }
+
     SqlitePoolOptions::new()
         .max_connections(5)
-        .connect("sqlite:chat.db?mode=rwc")
+        .connect(&database_url)
         .await
         .expect("Failed to connect to Sqlite")
 }

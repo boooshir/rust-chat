@@ -42,15 +42,18 @@ async fn main() {
     let port = env::var("PORT").unwrap_or_else(|_| "3001".to_string());
     let addr = format!("{}:{}", host, port);
 
-    let jwt_secret = env::var("JWT_SECRET").unwrap_or_else(|_| "myjwtsecretkey123456".to_string());
+    let jwt_secret = env::var("JWT_SECRET").expect("JWT_SECRET must be set");
     let state = Arc::new(AppState {
         rooms: Mutex::new(HashMap::new()),
         jwt_secret,
         db: pool,
     });
 
+    let frontent_origin =
+        env::var("FRONTEND_ORIGIN").unwrap_or_else(|_| "http://localhost:3000".to_string());
+
     let cors = CorsLayer::new()
-        .allow_origin("http://localhost:3000".parse::<HeaderValue>().unwrap())
+        .allow_origin(frontent_origin.parse::<HeaderValue>().unwrap())
         .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
         .allow_headers([http::header::CONTENT_TYPE, http::header::AUTHORIZATION])
         .allow_credentials(true);
