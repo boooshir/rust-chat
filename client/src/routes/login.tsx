@@ -10,7 +10,7 @@ import React from 'react'
 export const Route = createFileRoute('/login')({
   beforeLoad: async () => {
     const res = await isLoggedIn()
-    if (!res.ok) {
+    if (res.ok === false) {
       return
     } else {
       throw redirect({ to: res.redirectTo })
@@ -30,9 +30,8 @@ function RouteComponent() {
     e.preventDefault()
     setError('')
     setLoading(true)
-    const API_URL = import.meta.env.VITE_API_URL
     try {
-      const res = await fetch(`http://${API_URL}/api/login`, {
+      const res = await fetch('/api/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',

@@ -31,9 +31,8 @@ function RouteComponent() {
     e.preventDefault()
     setError('')
     setLoading(true)
-    const API_URL = import.meta.env.VITE_API_URL
     try {
-      const res = await fetch(`http://${API_URL}/api/register`, {
+      const res = await fetch('/api/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',

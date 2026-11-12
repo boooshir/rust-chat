@@ -26,15 +26,10 @@ export const Route = createFileRoute('/chat/$roomId')({
   },
   loader: async ({ params }) => {
     try {
-      const protocol = window.location.protocol === 'https' ? 'https' : 'http'
-      const API_URL = import.meta.env.VITE_API_URL
-      const res = await fetch(
-        `${protocol}://${API_URL}/api/rooms/${params.roomId}`,
-        {
-          method: 'GET',
-          credentials: 'include',
-        },
-      )
+      const res = await fetch(`/api/rooms/${params.roomId}`, {
+        method: 'GET',
+        credentials: 'include',
+      })
       if (!res.ok) {
         throw Error('NOT_FOUND')
       }
@@ -110,8 +105,7 @@ function RouteComponent() {
     }
 
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-    const wsHost = window.location.hostname
-    const socket = new WebSocket(`${wsProtocol}//${wsHost}:3001/ws/${roomId}`)
+    const socket = new WebSocket(`${wsProtocol}//${window.location.host}/ws/${roomId}`)
 
     setConnectionStatus(
       reconnectionAttempt.current > 0 ? 'reconnecting' : 'connecting',
@@ -313,8 +307,7 @@ function RouteComponent() {
   }
 
   const handleLogout = async () => {
-    const API_URL = import.meta.env.VITE_API_URL
-    const res = await fetch(`http://${API_URL}/api/logout`, {
+    const res = await fetch('/api/logout', {
       method: 'POST',
       credentials: 'include',
     })

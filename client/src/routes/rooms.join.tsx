@@ -19,9 +19,7 @@ function RouteComponent() {
     setLoading(false)
 
     try {
-      const API_URL = import.meta.env.VITE_API_URL
-      const protocol = window.location.protocol === 'https' ? 'https' : 'http'
-      const res = await fetch(`${protocol}://${API_URL}/api/rooms/join`, {
+      const res = await fetch('/api/rooms/join', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',

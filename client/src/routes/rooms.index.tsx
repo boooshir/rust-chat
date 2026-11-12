@@ -23,9 +23,7 @@ function RouteComponent() {
   React.useEffect(() => {
     const load = async () => {
       try {
-        const API_URL = import.meta.env.VITE_API_URL
-        const protocol = window.location.protocol === 'https' ? 'https' : 'http'
-        const res = await fetch(`${protocol}://${API_URL}/api/rooms/my`, {
+        const res = await fetch('/api/rooms/my', {
           credentials: 'include',
         })
         if (res.status === 401) {

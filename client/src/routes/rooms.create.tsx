@@ -19,9 +19,8 @@ function RouteComponent() {
     setError('')
     setLoading(true)
 
-    const API_URL = import.meta.env.VITE_API_URL
     try {
-      const res = await fetch(`http://${API_URL}/api/rooms`, {
+      const res = await fetch('/api/rooms', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
